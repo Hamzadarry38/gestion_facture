@@ -1,6 +1,17 @@
 // SAAISS PDF Generator
 // Generate PDF with SAAISS company design and branding
 
+// Dynamic decimal formatting for PDF - preserves comma separator and thousands spaces
+function smartFormatForPDFSaaiss(number) {
+    if (number === null || number === undefined) return '0';
+    const num = parseFloat(number);
+    if (isNaN(num)) return '0';
+    const smart = parseFloat(num.toFixed(10)).toString();
+    const parts = smart.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return parts.length > 1 ? parts[0] + ',' + parts[1] : parts[0];
+}
+
 // Main function to download SAAISS Devis PDF
 window.downloadSAAISSDevisPDF = async function (invoiceId) {
     try {
@@ -122,7 +133,7 @@ window.downloadSAAISSDevisPDF = async function (invoiceId) {
                         Génération du PDF en cours...
                     </div>
                     <div style="color: #9C27B0; font-size: 0.95rem; font-weight: 700;">
-                        🏭 MSH3 SERVICES
+                        🏭 ${window.getPdfCompanyName ? window.getPdfCompanyName('SAAISS') : 'MSH3 SERVICES'}
                     </div>
                 </div>
                 <style>
@@ -199,7 +210,8 @@ window.downloadSAAISSDevisPDF = async function (invoiceId) {
             // Save the PDF with new format: SAAISS_TYPE_ClientName_InvoiceNumber
             const docType = customizedInvoice.document_type === 'devis' ? 'Devis' : 'Facture';
             const invoiceNumber = customizedInvoice.document_numero_devis || customizedInvoice.document_numero || 'N-A';
-            const fileName = `STé_MSH3_SERVICES_${docType}_${customizedInvoice.client_nom}_${invoiceNumber}.pdf`;
+            const companyFileName = window.getPdfCompanyFileName ? window.getPdfCompanyFileName('SAAISS') : 'STé_MSH3_SERVICES';
+            const fileName = `${companyFileName}_${docType}_${customizedInvoice.client_nom}_${invoiceNumber}.pdf`;
 
             // Create PDF ArrayBuffer for upload
             const pdfArrayBuffer = doc.output('arraybuffer');
@@ -233,6 +245,13 @@ window.downloadSAAISSDevisPDF = async function (invoiceId) {
                 // Also save to downloads
                 doc.save(fileName);
                 console.log('✅ SAAISS PDF generated successfully:', fileName);
+
+                // Remove loading overlay BEFORE showing modal
+                if (loadingOverlay && loadingOverlay.parentNode) {
+                    loadingOverlay.remove();
+                    loadingOverlay = null;
+                }
+
                 showSAAISSSuccessModal('PDF généré avec succès', `Le fichier ${fileName} a été sauvegardé en ligne et téléchargé !`);
             } else {
                 console.error('❌ Error uploading PDF to server:', uploadResult.error);
@@ -241,6 +260,12 @@ window.downloadSAAISSDevisPDF = async function (invoiceId) {
                 const pdfUint8ArrayFallback = new Uint8Array(doc.output('arraybuffer'));
                 const saveResult = await window.electron.pdf.savePdf(pdfUint8ArrayFallback, 'saaiss', customizedInvoice.document_numero_devis, createdBy);
 
+                // Remove loading overlay BEFORE showing modal
+                if (loadingOverlay && loadingOverlay.parentNode) {
+                    loadingOverlay.remove();
+                    loadingOverlay = null;
+                }
+
                 if (saveResult.success) {
                     showSAAISSWarningModal('Mode Hors Ligne', 'Le PDF a été sauvegardé localement car le serveur est inaccessible.');
                 } else {
@@ -248,8 +273,15 @@ window.downloadSAAISSDevisPDF = async function (invoiceId) {
                 }
             }
 
+        } catch (innerError) {
+            // Remove loading overlay on error
+            if (loadingOverlay && loadingOverlay.parentNode) {
+                loadingOverlay.remove();
+                loadingOverlay = null;
+            }
+            throw innerError;
         } finally {
-            // Always remove loading overlay
+            // Safety net: always remove loading overlay if still present
             if (loadingOverlay && loadingOverlay.parentNode) {
                 loadingOverlay.remove();
             }
@@ -293,16 +325,21 @@ async function showSimpleSAAISSModal(invoice) {
         console.log('Could not get last devis number:', error);
     }
 
-    // Load last saved settings from PostgreSQL
+    // Load last saved settings (percentage from PostgreSQL, product names per-invoice from localStorage)
     let savedPercentage = '';
     let savedProductNames = {};
     try {
         const settingsResult = await window.electron.dbSaaiss.getPdfSettings();
         if (settingsResult && settingsResult.success && settingsResult.data) {
             savedPercentage = settingsResult.data.percentage || '';
-            savedProductNames = settingsResult.data.product_names || {};
         }
     } catch (e) { console.warn('Could not load SAAISS settings:', e); }
+    try {
+        const savedProducts = localStorage.getItem(`customPdfProducts_SAAISS_${invoice.id}`);
+        if (savedProducts) {
+            savedProductNames = JSON.parse(savedProducts);
+        }
+    } catch (e) {}
 
     return new Promise((resolve) => {
         const overlay = document.createElement('div');
@@ -358,14 +395,14 @@ async function showSimpleSAAISSModal(invoice) {
                         <label style="display: block; margin-bottom: 0.5rem; color: #e0e0e0; font-weight: 600;">
                             Date personnalisée :
                         </label>
-                        <input type="date" id="dateInput" value="${new Date().toISOString().slice(0, 10)}"
+                        <input type="date" id="dateInput" value="${window.todayDateString ? window.todayDateString() : new Date().toISOString().slice(0, 10)}"
                                style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 1px solid #3e3e42; border-radius: 6px; color: #fff; font-size: 1rem;">
                     </div>
                     <div>
                         <label style="display: block; margin-bottom: 0.5rem; color: #e0e0e0; font-weight: 600;">
                             N° Devis personnalisé :
                         </label>
-                        <input type="text" id="devisInput" value="${nextDevisNumber}" placeholder="S2025-001"
+                        <input type="text" id="devisInput" value="${nextDevisNumber}" placeholder="S2025-001" autocomplete="off"
                                style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 1px solid #3e3e42; border-radius: 6px; color: #fff; font-size: 1rem;">
                         <small style="color: #4CAF50; display: block; margin-top: 0.5rem; font-weight: 500;">
                             📋 Plus grand N°: <strong>${lastDevisNumber}</strong>
@@ -442,10 +479,13 @@ async function showSimpleSAAISSModal(invoice) {
                 }
             });
 
-            // Save settings to PostgreSQL for next time
+            // Save settings: percentage to PostgreSQL, product names per-invoice to localStorage
             try {
-                await window.electron.dbSaaiss.savePdfSettings(percentage, modifiedProducts);
+                await window.electron.dbSaaiss.savePdfSettings(percentage, {});
             } catch (e) { console.warn('Could not save SAAISS settings:', e); }
+            try {
+                localStorage.setItem(`customPdfProducts_SAAISS_${invoice.id}`, JSON.stringify(modifiedProducts));
+            } catch (e) {}
 
             overlay.remove();
             resolve({
@@ -616,10 +656,13 @@ function formatNumberForPDF(number) {
 // Generate SAAISS PDF with special design
 async function generateSAAISSPDF(doc, invoice, includeZeroProducts = true) {
     try {
-        // Load SAAISS assets from SAAISS folder
-        const headerImg = await loadSAAISSImage('SAAISS/Hesder.png');
-        const footerImg = await loadSAAISSImage('SAAISS/Footer.png');
-        const signatureImg = await loadSAAISSImage('SAAISS/signature.png');
+        // Load SAAISS assets (use custom images from settings if available)
+        const headerSrc = window.getPdfCompanyImage ? window.getPdfCompanyImage('SAAISS', 'header') : 'SAAISS/Hesder.png';
+        const footerSrc = window.getPdfCompanyImage ? window.getPdfCompanyImage('SAAISS', 'footer') : 'SAAISS/Footer.png';
+        const signatureSrc = window.getPdfCompanyImage ? window.getPdfCompanyImage('SAAISS', 'signature') : 'SAAISS/signature.png';
+        const headerImg = await loadSAAISSImage(headerSrc);
+        const footerImg = await loadSAAISSImage(footerSrc);
+        const signatureImg = await loadSAAISSImage(signatureSrc);
 
         const pageWidth = doc.internal.pageSize.width;
         const pageHeight = doc.internal.pageSize.height;
@@ -680,7 +723,7 @@ async function generateSAAISSPDF(doc, invoice, includeZeroProducts = true) {
             // Date on the right
             doc.setFontSize(9);
             doc.setFont(undefined, 'bold');
-            const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+            const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
             doc.text(`DATE : ${dateStr}`, pageWidth - 20, currentY, { align: 'right' });
 
             currentY += 6;
@@ -785,10 +828,10 @@ async function generateSAAISSPDF(doc, invoice, includeZeroProducts = true) {
             console.log(`  Lines Count: ${descriptionLines.length}`);
             const quantityText = includeZeroProducts || !isZeroProduct ? product.quantite : '';
             const unitPriceText = includeZeroProducts || !isZeroProduct
-                ? formatNumberForPDF(product.prix_unitaire_ht) + ' DH'
+                ? smartFormatForPDFSaaiss(product.prix_unitaire_ht) + ' DH'
                 : '';
             const totalHtText = includeZeroProducts || !isZeroProduct
-                ? formatNumberForPDF(product.total_ht) + ' DH'
+                ? smartFormatForPDFSaaiss(product.total_ht) + ' DH'
                 : '';
 
             let lineIndex = 0;
@@ -922,31 +965,48 @@ async function generateSAAISSPDF(doc, invoice, includeZeroProducts = true) {
         doc.text(formatNumberForPDF(invoice.total_ht) + ' DH', totalsX + totalsWidth - 2, totalsStartY + 5.5, { align: 'right' });
         doc.line(totalsX, totalsStartY + 8, totalsX + totalsWidth, totalsStartY + 8); // Bottom border
 
-        // Row 2: TVA
-        const tvaY = totalsStartY + 8;
-        doc.line(totalsX, tvaY, totalsX + totalsWidth, tvaY); // Top border
-        doc.line(totalsX, tvaY, totalsX, tvaY + 8); // Left border
-        doc.line(totalsX + totalsWidth, tvaY, totalsX + totalsWidth, tvaY + 8); // Right border
-        doc.line(totalsX + 30, tvaY, totalsX + 30, tvaY + 8); // Middle vertical separator
-        doc.setTextColor(0, 0, 0);
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(8);
-        doc.text(`TVA ${invoice.tva_rate}%`, totalsX + 2, tvaY + 5.5);
-        doc.text(formatNumberForPDF(invoice.montant_tva) + ' DH', totalsX + totalsWidth - 2, tvaY + 5.5, { align: 'right' });
-        doc.line(totalsX, tvaY + 8, totalsX + totalsWidth, tvaY + 8); // Bottom border
+        // Only show TVA row if tva_rate > 0
+        let ttcY;
+        if (parseFloat(invoice.tva_rate) > 0) {
+            // Row 2: TVA
+            const tvaY = totalsStartY + 8;
+            doc.line(totalsX, tvaY, totalsX + totalsWidth, tvaY); // Top border
+            doc.line(totalsX, tvaY, totalsX, tvaY + 8); // Left border
+            doc.line(totalsX + totalsWidth, tvaY, totalsX + totalsWidth, tvaY + 8); // Right border
+            doc.line(totalsX + 30, tvaY, totalsX + 30, tvaY + 8); // Middle vertical separator
+            doc.setTextColor(0, 0, 0);
+            doc.setFont(undefined, 'normal');
+            doc.setFontSize(8);
+            doc.text(`TVA ${invoice.tva_rate}%`, totalsX + 2, tvaY + 5.5);
+            doc.text(formatNumberForPDF(invoice.montant_tva) + ' DH', totalsX + totalsWidth - 2, tvaY + 5.5, { align: 'right' });
+            doc.line(totalsX, tvaY + 8, totalsX + totalsWidth, tvaY + 8); // Bottom border
 
-        // Row 3: TOTAL T.T.C
-        const ttcY = tvaY + 8;
-        doc.line(totalsX, ttcY, totalsX + totalsWidth, ttcY); // Top border
-        doc.line(totalsX, ttcY, totalsX, ttcY + 8); // Left border
-        doc.line(totalsX + totalsWidth, ttcY, totalsX + totalsWidth, ttcY + 8); // Right border
-        doc.line(totalsX + 30, ttcY, totalsX + 30, ttcY + 8); // Middle vertical separator
-        doc.setTextColor(0, 0, 0);
-        doc.setFont(undefined, 'bold');
-        doc.setFontSize(8);
-        doc.text('TOTAL T.T.C', totalsX + 2, ttcY + 5.5);
-        doc.text(formatNumberForPDF(invoice.total_ttc) + ' DH', totalsX + totalsWidth - 2, ttcY + 5.5, { align: 'right' });
-        doc.line(totalsX, ttcY + 8, totalsX + totalsWidth, ttcY + 8); // Bottom border
+            // Row 3: TOTAL T.T.C
+            ttcY = tvaY + 8;
+            doc.line(totalsX, ttcY, totalsX + totalsWidth, ttcY); // Top border
+            doc.line(totalsX, ttcY, totalsX, ttcY + 8); // Left border
+            doc.line(totalsX + totalsWidth, ttcY, totalsX + totalsWidth, ttcY + 8); // Right border
+            doc.line(totalsX + 30, ttcY, totalsX + 30, ttcY + 8); // Middle vertical separator
+            doc.setTextColor(0, 0, 0);
+            doc.setFont(undefined, 'bold');
+            doc.setFontSize(8);
+            doc.text('TOTAL T.T.C', totalsX + 2, ttcY + 5.5);
+            doc.text(formatNumberForPDF(invoice.total_ttc) + ' DH', totalsX + totalsWidth - 2, ttcY + 5.5, { align: 'right' });
+            doc.line(totalsX, ttcY + 8, totalsX + totalsWidth, ttcY + 8); // Bottom border
+        } else {
+            // If TVA is 0%, show only TOTAL (which equals HT)
+            ttcY = totalsStartY + 8;
+            doc.line(totalsX, ttcY, totalsX + totalsWidth, ttcY); // Top border
+            doc.line(totalsX, ttcY, totalsX, ttcY + 8); // Left border
+            doc.line(totalsX + totalsWidth, ttcY, totalsX + totalsWidth, ttcY + 8); // Right border
+            doc.line(totalsX + 30, ttcY, totalsX + 30, ttcY + 8); // Middle vertical separator
+            doc.setTextColor(0, 0, 0);
+            doc.setFont(undefined, 'bold');
+            doc.setFontSize(8);
+            doc.text('TOTAL', totalsX + 2, ttcY + 5.5);
+            doc.text(formatNumberForPDF(invoice.total_ht) + ' DH', totalsX + totalsWidth - 2, ttcY + 5.5, { align: 'right' });
+            doc.line(totalsX, ttcY + 8, totalsX + totalsWidth, ttcY + 8); // Bottom border
+        }
 
         tableSegments.forEach(segment => {
             doc.setPage(segment.page);

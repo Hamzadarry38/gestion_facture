@@ -80,9 +80,19 @@ function CompanySelectPage() {
                             </svg>
                             <span>Importer MULTI</span>
                         </button>
-                        <button id="migrateToPostgresBtn" style="background: #9c27b0; color: white; padding: 0.75rem 1.5rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; width: 100%; justify-content: center;">
-                            <span class="icon">🚀</span>
-                            <span>Migrer vers PostgreSQL (Online Mode)</span>
+                        <button onclick="window.electron.dbCapNord.exportDatabase()" style="background: #4caf50; color: white; padding: 0.75rem 1.5rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                <path d="M7.646 1.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 2.707V11.5a.5.5 0 0 1-1 0V2.707L5.354 4.854a.5.5 0 1 1-.708-.708l3-3z"/>
+                            </svg>
+                            <span>Exporter CAP NORD</span>
+                        </button>
+                        <button onclick="window.electron.dbCapNord.importDatabase()" style="background: #ff9800; color: white; padding: 0.75rem 1.5rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                                <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                            </svg>
+                            <span>Importer CAP NORD</span>
                         </button>
                     </div>
                 </div>
@@ -108,6 +118,13 @@ function CompanySelectPage() {
                         </div>
                         <h2 class="company-name">Multi Company</h2>
                     </div>
+
+                    <div class="company-card" data-company="capnord" onclick="selectCompany('capnord')">
+                        <div class="company-logo">
+                            <img src="assets/logos/capnord.png" alt="CAP NORD CHANTIERS" data-asset="assets/logos/capnord.png">
+                        </div>
+                        <h2 class="company-name">CAP NORD CHANTIERS</h2>
+                    </div>
                 </div>
 
                 <div class="window-footer">
@@ -123,6 +140,10 @@ function CompanySelectPage() {
                         <button class="footer-btn" id="logoutBtn">
                             <span class="icon">←</span>
                             <span>Logout</span>
+                        </button>
+                        <button class="footer-btn" onclick="router.navigate('/pdf-settings')" style="background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; border: none; border-radius: 6px; padding: 0.5rem 1.2rem; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
+                            <span class="icon">�</span>
+                            <span>PDF</span>
                         </button>
                     </div>
                     <div class="footer-info">
@@ -192,7 +213,7 @@ function CompanySelectPage() {
                             <p style="margin-bottom: 1rem; color: #ccc;">Veuillez entrer votre mot de passe PostgreSQL pour commencer le transfert des données.</p>
                             <div class="form-group">
                                 <label for="pgPass">Mot de passe Postgres</label>
-                                <input type="password" id="pgPass" placeholder="Ex: Azer190@" style="width: 100%; padding: 0.75rem; border-radius: 4px; background: #333; border: 1px solid #444; color: white;">
+                                <input type="password" id="pgPass" placeholder="Ex: 123456" style="width: 100%; padding: 0.75rem; border-radius: 4px; background: #333; border: 1px solid #444; color: white;">
                             </div>
                             <div class="form-group" style="margin-top: 1.5rem; display: flex; gap: 1rem;">
                                 <button id="confirmMigrateBtn" class="btn btn-primary" style="flex: 1;">Démarrer la Migration</button>
@@ -212,14 +233,6 @@ function CompanySelectPage() {
                     </div>
                 </div>
             </div>
-        </div>
-                /* Notification Animation */
-                @keyframes popIn {
-                    0% { transform: scale(0); opacity: 0; }
-                    80% { transform: scale(1.1); opacity: 1; }
-                    100% { transform: scale(1); }
-                }
-            </style>
         </div>
     `;
 }
@@ -248,13 +261,18 @@ function initCompanySelectPage() {
 
 // Fetch and display pending counts
 async function updatePendingCounts() {
-    const companies = ['mry', 'chaimae', 'multi'];
+    const companies = ['mry', 'chaimae', 'multi', 'capnord'];
+    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+    const userId = currentUser.id;
+
+    console.log(`🔔 [PENDING] updatePendingCounts called. userId=${userId}, user:`, currentUser);
 
     for (const company of companies) {
         try {
-            // Fetch pending invoices count
+            // Fetch pending invoices count (excluding user's own invoices)
             // We use the exposed API which should work for all companies
-            const result = await window.electron.api.getPendingInvoices(company.toUpperCase());
+            const result = await window.electron.api.getPendingInvoices(company.toUpperCase(), userId);
+            console.log(`🔔 [PENDING] ${company.toUpperCase()}: ${result.success ? result.data?.length : 'ERROR'} pending invoices (excluding user ${userId})`);
 
             if (result.success && result.data && result.data.length > 0) {
                 const card = document.querySelector(`.company-card[data-company="${company}"]`);
@@ -318,7 +336,8 @@ function selectCompany(company) {
     const companyData = {
         mry: { name: 'MRY Company', code: 'MRY', route: '/dashboard-mry' },
         chaimae: { name: 'Chaimae Company', code: 'CHAIMAE', route: '/dashboard-chaimae' },
-        multi: { name: 'Multi Company', code: 'MULTI', route: '/dashboard-multi' }
+        multi: { name: 'Multi Company', code: 'MULTI', route: '/dashboard-multi' },
+        capnord: { name: 'CAP NORD CHANTIERS', code: 'CAPNORD', route: '/dashboard-capnord' }
     };
 
     // Save selected company
@@ -543,6 +562,11 @@ async function loadAdminUsersList() {
 
     try {
         const result = await window.electron.users.getAll();
+        console.log('👥 [USER MGMT] Full API result:', JSON.stringify(result, null, 2));
+        console.log('👥 [USER MGMT] Users array:', result.users);
+        if (result.users && result.users.length > 0) {
+            console.log('👥 [USER MGMT] First user sample:', result.users[0]);
+        }
         if (result.success && result.users) {
             if (result.users.length === 0) {
                 listContainer.innerHTML = '<div style="padding: 2rem; text-align: center; color: #999;">Aucun utilisateur trouvé</div>';
@@ -556,6 +580,7 @@ async function loadAdminUsersList() {
                             <th style="padding: 1rem; text-align: left;">Nom</th>
                             <th style="padding: 1rem; text-align: left;">Email</th>
                             <th style="padding: 1rem; text-align: center;">Validation Automatique</th>
+                            <th style="padding: 1rem; text-align: center;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -580,6 +605,17 @@ async function loadAdminUsersList() {
                                             .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
                                         </style>
                                     </label>
+                                </td>
+                                <td style="padding: 1rem; text-align: center;">
+                                    ${user.email === 'redouanerrebbahi99@gmail.com' ? 
+                                        '<span style="color: #666; font-size: 0.8rem;">Admin</span>' : 
+                                        `<button onclick="deleteUser(${user.id}, '${user.name.replace(/'/g, "\\'")}')" 
+                                            style="padding: 0.4rem 0.8rem; background: transparent; color: #f44336; border: 1px solid #f44336; border-radius: 6px; cursor: pointer; font-size: 0.8rem; font-weight: 600; transition: all 0.2s;"
+                                            onmouseover="this.style.background='#f44336'; this.style.color='#fff';"
+                                            onmouseout="this.style.background='transparent'; this.style.color='#f44336';">
+                                            🗑️ Supprimer
+                                        </button>`
+                                    }
                                 </td>
                             </tr>
                         `).join('')}
@@ -610,6 +646,30 @@ async function updateUserPermission(userId, permission, value) {
         }
     } catch (error) {
         console.error('Error updating permission:', error);
+        window.showPasswordNotification('error', 'Erreur serveur');
+    }
+}
+
+// Delete user
+async function deleteUser(userId, userName) {
+    const confirmed = await customConfirm(
+        'Supprimer utilisateur',
+        `Êtes-vous sûr de vouloir supprimer l'utilisateur "${userName}" ?\n\nCette action est irréversible.`,
+        'warning'
+    );
+
+    if (!confirmed) return;
+
+    try {
+        const result = await window.electron.users.deleteUser(userId);
+        if (result.success) {
+            window.showPasswordNotification('success', `Utilisateur "${userName}" supprimé`);
+            loadAdminUsersList();
+        } else {
+            window.showPasswordNotification('error', result.error || 'Erreur lors de la suppression');
+        }
+    } catch (error) {
+        console.error('Error deleting user:', error);
         window.showPasswordNotification('error', 'Erreur serveur');
     }
 }
@@ -665,3 +725,4 @@ document.addEventListener('click', async (e) => {
 // Export for global access
 window.loadAdminUsersList = loadAdminUsersList;
 window.updateUserPermission = updateUserPermission;
+window.deleteUser = deleteUser;

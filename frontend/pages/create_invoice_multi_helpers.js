@@ -1,5 +1,12 @@
 // Helper functions for Multi Company Invoice Creation
 
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatMulti(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 // Handle document type change
 window.handleDocumentTypeChangeMulti = async function () {
     const type = document.getElementById('documentTypeMulti').value;
@@ -17,19 +24,57 @@ window.handleDocumentTypeChangeMulti = async function () {
     };
 
     try {
-        // Get the last invoice from database
+        // Get the last invoice from database (FRESH fetch from API)
+        console.log('📡 [MULTI] Calling dbMulti.getAllInvoices for type:', type);
+        
+        // Add a small delay to ensure any pending deletion completes on the server
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
         const invoicesResult = await window.electron.dbMulti.getAllInvoices('MULTI');
+        console.log('📡 [MULTI] Server response:', invoicesResult.success, invoicesResult.data ? `${invoicesResult.data.length} invoices` : 'no data');
+        
+        // Log all invoice IDs for debugging stale data issues
+        if (invoicesResult.success && invoicesResult.data) {
+            const invoiceIds = invoicesResult.data.map(inv => inv.id).slice(0, 10);
+            console.log('📡 [MULTI] First 10 invoice IDs from server:', invoiceIds);
+        }
+        
         if (invoicesResult.success && invoicesResult.data && invoicesResult.data.length > 0) {
             const invoices = invoicesResult.data;
+            console.log('📋 [MULTI] Processing', invoices.length, 'invoices for type:', type);
 
             // Helper function to extract numeric value from document number
             const extractNumber = (docNumber) => {
                 if (!docNumber) return 0;
-                const match = docNumber.toString().match(/\d+/);
+                const str = docNumber.toString();
+                // For MULTI format: MTT542026 -> extract 54 (sequential number before year)
+                const multiMatch = str.match(/^MTT\s*(\d+)(\d{4})$/);
+                if (multiMatch) {
+                    return parseInt(multiMatch[1], 10);
+                }
+                // For other formats: extract first number
+                const match = str.match(/\d+/);
                 return match ? parseInt(match[0], 10) : 0;
             };
 
-            // Helper function to get max for a specific year
+            // Helper function to get max SEQUENTIAL NUMBER for a specific year (like stats.max)
+            const getMaxSequentialForYear = (list, field, year) => {
+                const yearStr = year.toString();
+                const filtered = list.filter(inv => {
+                    const val = inv[field];
+                    return val && val.toString().endsWith(yearStr);
+                });
+                if (filtered.length === 0) return 0;
+                
+                // Extract all sequential numbers and find the maximum
+                const sequentialNumbers = filtered.map(inv => extractNumber(inv[field]));
+                const maxSequential = Math.max(...sequentialNumbers);
+                
+                console.log('🔍 [MULTI] Max sequential number found:', maxSequential);
+                return maxSequential;
+            };
+
+            // Helper function to get max document for a specific year (original function)
             const getMaxForYear = (list, field, year) => {
                 const yearStr = year.toString();
                 const filtered = list.filter(inv => {
@@ -37,26 +82,186 @@ window.handleDocumentTypeChangeMulti = async function () {
                     return val && val.toString().endsWith(yearStr);
                 });
                 if (filtered.length === 0) return 'Aucun';
+                
+                // Sort by sequential number (extracted number) to get the real highest
                 filtered.sort((a, b) => extractNumber(b[field]) - extractNumber(a[field]));
-                return filtered[0][field];
+                
+                // Return the document with the highest sequential number
+                const maxDoc = filtered[0];
+                console.log('🔍 [MULTI] Max document found:', maxDoc[field], 'Sequential number:', extractNumber(maxDoc[field]));
+                return maxDoc[field];
             };
 
             const currentYear = new Date().getFullYear(); // Dynamic current year
 
             if (type === 'facture') {
-                const factures = invoices.filter(inv => inv.document_numero);
-                lastNumbers.main = getMaxForYear(factures, 'document_numero', currentYear);
+                const factures = invoices.filter(inv => inv.document_type === 'facture' && inv.document_numero);
+                
+                console.log('📋 [MULTI FACTURES] Total factures found:', factures.length);
+                
+                // Log the last 5 facture numbers for debugging
+                const lastFiveFactures = factures
+                    .filter(inv => inv.document_numero)
+                    .sort((a, b) => extractNumber(b.document_numero) - extractNumber(a.document_numero))
+                    .slice(0, 5)
+                    .map(inv => ({
+                        id: inv.id,
+                        numero: inv.document_numero,
+                        sequential: extractNumber(inv.document_numero),
+                        client: inv.client_nom
+                    }));
+                console.log('📋 [MULTI FACTURES] Last 5 factures by sequential number:', lastFiveFactures);
+                
+                // Get max sequential number (like stats.max in missing numbers modal)
+                const maxSequential = getMaxSequentialForYear(factures, 'document_numero', currentYear);
+                
+                // Format as MTT[number][year] for display
+                if (maxSequential > 0) {
+                    lastNumbers.main = `MTT${maxSequential}${currentYear}`;
+                    console.log('✅ [MULTI] Using max sequential number:', maxSequential, 'Formatted as:', lastNumbers.main);
+                } else {
+                    lastNumbers.main = 'Aucun';
+                }
 
-                const orders = invoices.filter(inv => inv.document_numero_Order);
-                lastNumbers.order = getMaxForYear(orders, 'document_numero_Order', currentYear);
+                const orders = invoices.filter(inv => inv.document_type === 'facture' && inv.document_numero_Order);
+                const maxOrderSequential = getMaxSequentialForYear(orders, 'document_numero_Order', currentYear);
+                if (maxOrderSequential > 0) {
+                    lastNumbers.order = `MTT${maxOrderSequential}${currentYear}`;
+                } else {
+                    lastNumbers.order = 'Aucun';
+                }
 
             } else if (type === 'devis') {
-                const devisList = invoices.filter(inv => inv.document_numero_devis);
-                lastNumbers.main = getMaxForYear(devisList, 'document_numero_devis', currentYear);
+                const devisList = invoices.filter(inv => inv.document_type === 'devis' && inv.document_numero_devis);
+                console.log('📋 [MULTI DEVIS] Found', devisList.length, 'devis in database');
+                
+                // Show the last 5 devis for debugging
+                const lastFiveDevis = devisList
+                    .filter(inv => inv.document_numero_devis)
+                    .sort((a, b) => extractNumber(b.document_numero_devis) - extractNumber(a.document_numero_devis))
+                    .slice(0, 5)
+                    .map(inv => ({
+                        id: inv.id,
+                        numero: inv.document_numero_devis,
+                        sequential: extractNumber(inv.document_numero_devis),
+                        client: inv.client_nom
+                    }));
+                console.log('📋 [MULTI DEVIS] Last 5 devis by sequential number:', lastFiveDevis);
+                
+                // Show all devis numbers for debugging
+                const devisNumbers = devisList.map(inv => inv.document_numero_devis).filter(num => num);
+                console.log('📋 [MULTI DEVIS] All devis numbers:', devisNumbers.slice(0, 10)); // Show first 10
+                
+                // Check for suspicious devis with 999
+                const suspiciousDevis = devisList.filter(inv => inv.document_numero_devis && inv.document_numero_devis.includes('999'));
+                if (suspiciousDevis.length > 0) {
+                    console.log('🚨 [MULTI DEVIS] Found', suspiciousDevis.length, 'suspicious devis with 999:');
+                    suspiciousDevis.forEach((d, index) => {
+                        console.log(`🚨 [MULTI DEVIS] Suspicious ${index + 1}:`, {
+                            id: d.id,
+                            numero: d.document_numero_devis,
+                            client: d.client_nom,
+                            date: d.document_date,
+                            created_at: d.created_at
+                        });
+                    });
+                    
+                    // Show the exact devis that has sequential number 999
+                    const devis999 = suspiciousDevis.find(d => extractNumber(d.document_numero_devis) === 999);
+                    if (devis999) {
+                        console.log('🎯 [MULTI DEVIS] THE CULPRIT - Devis with sequential 999:', {
+                            id: devis999.id,
+                            numero: devis999.document_numero_devis,
+                            client: devis999.client_nom,
+                            date: devis999.document_date,
+                            sequential: extractNumber(devis999.document_numero_devis)
+                        });
+                        
+                        // Offer to clean up duplicate devis - Show cleanup button in UI
+                        console.log('🧹 [MULTI DEVIS] CLEANUP SUGGESTION: Found', suspiciousDevis.length, 'duplicate devis with MTT9992026');
+                        console.log('🧹 [MULTI DEVIS] IDs to delete:', suspiciousDevis.map(d => d.id));
+                        console.log('🧹 [MULTI DEVIS] Call window.cleanupDuplicateDevisMulti() to remove these duplicates');
+                        
+                        // Show cleanup notification with button
+                        if (!document.getElementById('cleanupNotificationMulti')) {
+                            const cleanupNotif = document.createElement('div');
+                            cleanupNotif.id = 'cleanupNotificationMulti';
+                            cleanupNotif.style.cssText = `
+                                position: fixed;
+                                top: 20px;
+                                right: 20px;
+                                background: linear-gradient(135deg, #ff6b6b 0%, #ee5a6f 100%);
+                                color: white;
+                                padding: 1.5rem;
+                                border-radius: 12px;
+                                box-shadow: 0 8px 24px rgba(255, 107, 107, 0.3);
+                                z-index: 9999;
+                                max-width: 400px;
+                                font-family: Arial, sans-serif;
+                            `;
+                            cleanupNotif.innerHTML = `
+                                <div style="margin-bottom: 1rem;">
+                                    <h3 style="margin: 0 0 0.5rem 0; font-size: 1.1rem;">🧹 Nettoyage nécessaire</h3>
+                                    <p style="margin: 0 0 0.5rem 0; font-size: 0.95rem;">
+                                        ${suspiciousDevis.length} devis dupliqués détectés (MTT9992026)
+                                    </p>
+                                    <p style="margin: 0; font-size: 0.85rem; opacity: 0.9;">
+                                        Cliquez sur "Nettoyer" pour supprimer les doublons
+                                    </p>
+                                </div>
+                                <div style="display: flex; gap: 0.5rem;">
+                                    <button onclick="window.cleanupDuplicateDevisMulti()" style="
+                                        flex: 1;
+                                        padding: 0.75rem;
+                                        background: white;
+                                        color: #ff6b6b;
+                                        border: none;
+                                        border-radius: 8px;
+                                        cursor: pointer;
+                                        font-weight: 600;
+                                        transition: all 0.3s;
+                                    " onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
+                                        ✅ Nettoyer
+                                    </button>
+                                    <button onclick="document.getElementById('cleanupNotificationMulti').remove()" style="
+                                        padding: 0.75rem 1rem;
+                                        background: rgba(255,255,255,0.2);
+                                        color: white;
+                                        border: none;
+                                        border-radius: 8px;
+                                        cursor: pointer;
+                                        transition: all 0.3s;
+                                    " onmouseover="this.style.background='rgba(255,255,255,0.3)'" onmouseout="this.style.background='rgba(255,255,255,0.2)'">
+                                        ✕
+                                    </button>
+                                </div>
+                            `;
+                            document.body.appendChild(cleanupNotif);
+                        }
+                    }
+                }
+                
+                // Get max sequential number for devis (like stats.max in missing numbers modal)
+                const maxDevisSequential = getMaxSequentialForYear(devisList, 'document_numero_devis', currentYear);
+                
+                // Format as MTT[number][year] for display
+                if (maxDevisSequential > 0) {
+                    lastNumbers.main = `MTT${maxDevisSequential}${currentYear}`;
+                    console.log('✅ [MULTI DEVIS] Using max sequential number:', maxDevisSequential, 'Formatted as:', lastNumbers.main);
+                } else {
+                    lastNumbers.main = 'Aucun';
+                }
+            }
+        } else {
+            console.warn('⚠️ [MULTI] No invoices data received from server');
+            console.log('⚠️ [MULTI] invoicesResult:', invoicesResult);
+            if (!invoicesResult.success) {
+                console.error('❌ [MULTI] Server returned error:', invoicesResult.error);
             }
         }
     } catch (error) {
-        console.error('[MULTI] Error getting last numbers:', error);
+        console.error('💥 [MULTI] Fatal error getting last numbers:', error);
+        console.error('💥 [MULTI] Error stack:', error.stack);
     }
 
     let html = '<div class="form-row">';
@@ -150,6 +355,68 @@ window.handleDocumentTypeChangeMulti = async function () {
     }
 
     container.innerHTML = html;
+}
+
+// Function to clean up duplicate devis with MTT9992026
+window.cleanupDuplicateDevisMulti = async function() {
+    console.log('🧹 [MULTI CLEANUP] Starting cleanup of duplicate devis...');
+    
+    try {
+        // Get all invoices to find duplicates
+        const result = await window.electron.dbMulti.getAllInvoices('MULTI');
+        if (!result.success || !result.data) {
+            console.error('❌ [MULTI CLEANUP] Failed to get invoices');
+            return;
+        }
+        
+        const invoices = result.data;
+        const devisList = invoices.filter(inv => inv.document_type === 'devis' && inv.document_numero_devis);
+        
+        // Find all devis with MTT9992026
+        const duplicateDevis = devisList.filter(inv => 
+            inv.document_numero_devis && inv.document_numero_devis === 'MTT9992026'
+        );
+        
+        console.log('🧹 [MULTI CLEANUP] Found', duplicateDevis.length, 'duplicate devis to delete');
+        
+        if (duplicateDevis.length === 0) {
+            console.log('✅ [MULTI CLEANUP] No duplicates found, cleanup not needed');
+            return;
+        }
+        
+        // Delete each duplicate devis
+        let deletedCount = 0;
+        for (const devis of duplicateDevis) {
+            try {
+                console.log('🗑️ [MULTI CLEANUP] Deleting devis ID:', devis.id, 'Client:', devis.client_nom);
+                const deleteResult = await window.electron.dbMulti.deleteInvoice(devis.id);
+                
+                if (deleteResult.success) {
+                    deletedCount++;
+                    console.log('✅ [MULTI CLEANUP] Deleted devis ID:', devis.id);
+                } else {
+                    console.error('❌ [MULTI CLEANUP] Failed to delete devis ID:', devis.id, deleteResult.error);
+                }
+            } catch (error) {
+                console.error('❌ [MULTI CLEANUP] Error deleting devis ID:', devis.id, error);
+            }
+        }
+        
+        console.log('🎉 [MULTI CLEANUP] Cleanup completed! Deleted', deletedCount, 'duplicate devis');
+        
+        if (deletedCount > 0) {
+            window.notify.success('Nettoyage terminé', `${deletedCount} devis dupliqués supprimés`, 4000);
+            
+            // Refresh the page to update the numbers
+            setTimeout(() => {
+                window.location.reload();
+            }, 2000);
+        }
+        
+    } catch (error) {
+        console.error('💥 [MULTI CLEANUP] Fatal error during cleanup:', error);
+        window.notify.error('Erreur', 'Erreur lors du nettoyage: ' + error.message, 5000);
+    }
 }
 
 // Format invoice number on blur - add MTT prefix and year suffix
@@ -308,8 +575,11 @@ window.handleArrowNavigationMulti = function (event, currentRowId, currentCellIn
 // Helper function to focus a specific cell in a row
 function focusCellMulti(row, cellIndex) {
     const cells = row.querySelectorAll('td');
-    if (cells[cellIndex]) {
-        const input = cells[cellIndex].querySelector('textarea, input');
+    // cellIndex: 0=designation, 1=quantity, 2=price
+    // But table has drag handle as first column, so add +1
+    const actualIndex = cellIndex + 1;
+    if (cells[actualIndex]) {
+        const input = cells[actualIndex].querySelector('textarea, input');
         if (input) {
             input.focus();
             // For text inputs, move cursor to end
@@ -324,13 +594,21 @@ function focusCellMulti(row, cellIndex) {
 }
 
 let productRowCounterMulti = 0;
+let dragModeCreateMulti = false;
+let draggedRowCreateMulti = null;
+let draggedIndexCreateMulti = null;
+
 window.addProductRowMulti = function () {
     const tbody = document.getElementById('productsTableBodyMulti');
     const rowId = `product-multi-${productRowCounterMulti++}`;
 
     const row = document.createElement('tr');
     row.id = rowId;
+    row.setAttribute('draggable', 'false');
     row.innerHTML = `
+        <td style="cursor: default; user-select: none; width: 20px; padding: 0.5rem 0.25rem; text-align: center; color: #444; font-size: 16px;" class="drag-handle" title="Activer Réorganiser pour glisser">
+            ⋮⋮
+        </td>
         <td>
             <textarea class="product-designation" rows="2" placeholder="Description du produit..." onkeydown="handleArrowNavigationMulti(event, '${rowId}', 0)"></textarea>
         </td>
@@ -340,7 +618,7 @@ window.addProductRowMulti = function () {
                    onkeydown="handleArrowNavigationMulti(event, '${rowId}', 1)">
         </td>
         <td>
-            <input type="number" class="product-price" step="0.01" placeholder="0.00"
+            <input type="number" class="product-price" step="any" placeholder="0.00"
                    onchange="calculateRowTotalMulti('${rowId}')" onblur="calculateRowTotalMulti('${rowId}')"
                    onkeydown="handleArrowNavigationMulti(event, '${rowId}', 2)">
         </td>
@@ -356,7 +634,24 @@ window.addProductRowMulti = function () {
             </button>
         </td>
     `;
+    row.addEventListener('dragstart', handleDragStartCreateMulti);
+    row.addEventListener('dragover', handleDragOverCreateMulti);
+    row.addEventListener('drop', handleDropCreateMulti);
+    row.addEventListener('dragend', handleDragEndCreateMulti);
+
+    const inputs = row.querySelectorAll('input, textarea');
+    inputs.forEach(input => {
+        input.addEventListener('mousedown', () => row.setAttribute('draggable', 'false'));
+        input.addEventListener('blur', () => { if (dragModeCreateMulti) row.setAttribute('draggable', 'true'); });
+    });
+
     tbody.appendChild(row);
+
+    if (dragModeCreateMulti) {
+        row.setAttribute('draggable', 'true');
+        row.querySelector('.drag-handle').style.cursor = 'grab';
+        row.querySelector('.drag-handle').style.color = '#888';
+    }
 }
 
 window.calculateRowTotalMulti = function (rowId) {
@@ -375,13 +670,76 @@ window.calculateRowTotalMulti = function (rowId) {
     let qty = parseFloat(quantity) || 0;
     const total = qty * price;
 
-    row.querySelector('.product-total').textContent = total.toFixed(2) + ' DH';
+    row.querySelector('.product-total').textContent = smartFormatMulti(total) + ' DH';
     calculateTotalsMulti();
 }
 
 window.deleteProductRowMulti = function (rowId) {
     document.getElementById(rowId).remove();
     calculateTotalsMulti();
+}
+
+// Drag mode toggle for create
+window.toggleDragModeCreateMulti = function () {
+    dragModeCreateMulti = !dragModeCreateMulti;
+    const btn = document.getElementById('toggleDragCreateMulti');
+    const label = document.getElementById('toggleDragLabelCreateMulti');
+    const tbody = document.getElementById('productsTableBodyMulti');
+    Array.from(tbody.querySelectorAll('tr')).forEach(row => {
+        row.setAttribute('draggable', dragModeCreateMulti ? 'true' : 'false');
+        const handle = row.querySelector('.drag-handle');
+        if (handle) {
+            handle.style.cursor = dragModeCreateMulti ? 'grab' : 'default';
+            handle.style.color = dragModeCreateMulti ? '#888' : '#444';
+        }
+    });
+    if (dragModeCreateMulti) {
+        btn.style.background = '#2196f3'; btn.style.color = '#fff'; btn.style.borderColor = '#2196f3';
+        label.textContent = 'Réorganiser: ON';
+    } else {
+        btn.style.background = '#3e3e42'; btn.style.color = '#aaa'; btn.style.borderColor = '#555';
+        label.textContent = 'Réorganiser: OFF';
+    }
+}
+
+// Drag and drop handlers for create
+function handleDragStartCreateMulti(e) {
+    if (!dragModeCreateMulti) return;
+    draggedRowCreateMulti = e.currentTarget;
+    const rows = Array.from(document.getElementById('productsTableBodyMulti').querySelectorAll('tr'));
+    draggedIndexCreateMulti = rows.indexOf(draggedRowCreateMulti);
+    e.currentTarget.style.opacity = '0.5';
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', draggedIndexCreateMulti);
+}
+
+function handleDragOverCreateMulti(e) {
+    if (!dragModeCreateMulti) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const targetRow = e.target.closest('tr');
+    if (targetRow && targetRow !== draggedRowCreateMulti) targetRow.style.borderTop = '2px solid #2196f3';
+}
+
+function handleDropCreateMulti(e) {
+    if (!dragModeCreateMulti) return;
+    e.preventDefault(); e.stopPropagation();
+    const targetRow = e.target.closest('tr');
+    if (!targetRow || targetRow === draggedRowCreateMulti) return;
+    targetRow.style.borderTop = '';
+    const tbody = document.getElementById('productsTableBodyMulti');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    const dropIndex = rows.indexOf(targetRow);
+    if (draggedIndexCreateMulti === null || draggedIndexCreateMulti === dropIndex) return;
+    if (draggedIndexCreateMulti < dropIndex) tbody.insertBefore(draggedRowCreateMulti, targetRow.nextSibling);
+    else tbody.insertBefore(draggedRowCreateMulti, targetRow);
+    calculateTotalsMulti();
+}
+
+function handleDragEndCreateMulti(e) {
+    e.currentTarget.style.opacity = '1';
+    Array.from(document.getElementById('productsTableBodyMulti').querySelectorAll('tr')).forEach(r => r.style.borderTop = '');
+    draggedRowCreateMulti = null; draggedIndexCreateMulti = null;
 }
 
 window.calculateTotalsMulti = function () {
@@ -396,7 +754,9 @@ window.calculateTotalsMulti = function () {
     });
 
     const tvaRateValue = document.getElementById('tvaRateMulti').value;
-    const tvaRate = tvaRateValue === '' ? 20 : (parseFloat(tvaRateValue) || 0);
+    const parsedTvaRate = parseFloat(tvaRateValue);
+    // Accept 0 as valid TVA rate, only use 20 as default if empty or invalid
+    const tvaRate = tvaRateValue === '' || isNaN(parsedTvaRate) ? 20 : parsedTvaRate;
     const montantTVA = totalHT * (tvaRate / 100);
     const totalTTC = totalHT + montantTVA;
 
@@ -429,8 +789,8 @@ window.searchClientsMulti = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClientsMulti = allClientsMulti.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
     displayClientsListMulti();
@@ -448,7 +808,7 @@ function displayClientsListMulti() {
 
     dropdown.innerHTML = filteredClientsMulti.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClientMulti('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClientMulti('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -480,9 +840,10 @@ window.hideClientsListMulti = function () {
     }, 200);
 }
 
-window.selectClientMulti = function (nom, ice) {
+window.selectClientMulti = function (nom, ice, clientIf) {
     document.getElementById('clientNomMulti').value = nom;
     document.getElementById('clientICEMulti').value = ice;
+    document.getElementById('clientIFMulti').value = clientIf || '';
     const dropdown = document.getElementById('clientsDropdownMulti');
     if (dropdown) dropdown.style.display = 'none';
 }
@@ -727,7 +1088,7 @@ function initializeInvoiceFormMulti() {
     setTimeout(() => {
         const dateInput = document.getElementById('documentDateMulti');
         if (dateInput) {
-            dateInput.value = new Date().toISOString().split('T')[0];
+            dateInput.value = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
         }
 
         const form = document.getElementById('invoiceFormMulti');
@@ -908,7 +1269,8 @@ async function handleInvoiceSubmitMulti(e) {
             company_code: 'MULTI',
             client: {
                 nom: document.getElementById('clientNomMulti').value,
-                ICE: document.getElementById('clientICEMulti').value
+                ICE: document.getElementById('clientICEMulti').value,
+                IF: document.getElementById('clientIFMulti')?.value || ''
             },
             document: {
                 type: document.getElementById('documentTypeMulti').value,
@@ -923,7 +1285,22 @@ async function handleInvoiceSubmitMulti(e) {
             products: [],
             totals: {
                 total_ht: parseFloat(document.getElementById('totalHTMulti').textContent.replace('DH', '').trim()) || 0,
-                tva_rate: isNaN(parseFloat(document.getElementById('tvaRateMulti').value)) ? 20 : parseFloat(document.getElementById('tvaRateMulti').value),
+                tva_rate: (() => {
+                    const tvaValue = document.getElementById('tvaRateMulti').value.trim();
+                    const parsedTva = parseFloat(tvaValue);
+                    const finalTva = (tvaValue === '' || isNaN(parsedTva)) ? 20 : parsedTva;
+                    
+                    // 🔍 DEBUG LOGS
+                    console.log('🔍 [MULTI CREATE] TVA DEBUG:');
+                    console.log('  - Raw value from input:', document.getElementById('tvaRateMulti').value);
+                    console.log('  - Trimmed value:', tvaValue);
+                    console.log('  - Parsed TVA:', parsedTva);
+                    console.log('  - Is NaN?:', isNaN(parsedTva));
+                    console.log('  - Is empty?:', tvaValue === '');
+                    console.log('  - Final TVA to save:', finalTva);
+                    
+                    return finalTva;
+                })(),
                 montant_tva: parseFloat(document.getElementById('montantTVAMulti').textContent.replace('DH', '').trim()) || 0,
                 total_ttc: parseFloat(document.getElementById('totalTTCMulti').textContent.replace('DH', '').trim()) || 0
             }
@@ -1023,12 +1400,28 @@ async function handleInvoiceSubmitMulti(e) {
                 await window.electron.dbMulti.saveNote(invoiceId, noteText);
             }
 
+            // Save featured status and private notes
+            const isFeatured = document.getElementById('invoiceFeaturedMulti')?.checked ? 1 : 0;
+            const privateNotes = document.getElementById('invoicePrivateNotesMulti')?.value?.trim() || '';
+            
+            if (isFeatured || privateNotes) {
+                await window.electron.dbMulti.updateInvoiceMetadata(invoiceId, {
+                    is_featured: isFeatured,
+                    private_notes: privateNotes
+                });
+            }
+
             if (overlay) overlay.remove();
             window.notify.success('Facture enregistrée avec succès!', `ID: ${invoiceId} - ${formData.client.nom}`, 4000);
 
-            setTimeout(() => {
-                router.navigate('/dashboard-multi');
-            }, 1000);
+            // Show payment modal for factures only
+            if (formData.document.type === 'facture') {
+                showPaymentModalMulti(invoiceId, formData.client.nom);
+            } else {
+                setTimeout(() => {
+                    router.navigate('/dashboard-multi');
+                }, 1000);
+            }
         } else {
             throw new Error(result.error);
         }
@@ -1043,6 +1436,14 @@ async function handleInvoiceSubmitMulti(e) {
 
 window.initCreateInvoiceMultiPage = async function () {
     console.log('🔄 [MULTI] Initializing invoice form page...');
+
+    // Show admin-only fields (Featured & Private Notes) for super users
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const isSuperUser = (user.email === 'redouanerrebbahi99@gmail.com' || user.can_auto_validate === true);
+    const adminFields = document.getElementById('adminFieldsMulti');
+    if (adminFields && isSuperUser) {
+        adminFields.style.display = 'block';
+    }
 
     initializeInvoiceFormMulti();
 
@@ -1301,7 +1702,7 @@ window.showMissingNumbersMulti = async function (selectedYear = null) {
         let availableYears = [new Date().getFullYear()];
         if (invoicesResult.success && invoicesResult.data) {
             const years = invoicesResult.data.map(inv => {
-                const year = new Date(inv.document_date).getFullYear();
+                const year = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
                 return year;
             });
             availableYears = [...new Set([...years, new Date().getFullYear()])].sort((a, b) => b - a);
@@ -1444,7 +1845,7 @@ window.showMissingDevisNumbersMulti = async function (selectedYear = null) {
         let availableYears = [new Date().getFullYear()];
         if (invoicesResult.success && invoicesResult.data) {
             const years = invoicesResult.data.map(inv => {
-                const year = new Date(inv.document_date).getFullYear();
+                const year = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
                 return year;
             });
             availableYears = [...new Set([...years, new Date().getFullYear()])].sort((a, b) => b - a);

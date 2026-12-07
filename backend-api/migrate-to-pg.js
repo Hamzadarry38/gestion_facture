@@ -8,7 +8,7 @@ const POSTGRES_CONFIG = {
     user: 'postgres',
     host: 'localhost',
     database: 'facture_db',
-    password: 'Azer190@',
+    password: '123456',
     port: 5432,
 };
 

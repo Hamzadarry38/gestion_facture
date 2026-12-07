@@ -150,24 +150,22 @@ async function loadJsPDF() {
     });
 }
 
-// Load Multi signature image for PDF (helper version)
+// Load Multi signature image for PDF (helper version) - direct load without compression
 async function loadMultiSignatureHelper() {
-    return new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0);
-            resolve(canvas.toDataURL('image/png'));
-        };
-        img.onerror = () => {
-            console.warn('Could not load Multi signature image');
-            resolve(null);
-        };
-        img.src = 'Signature/Multi.png';
-    });
+    try {
+        const response = await fetch('Signature/Multi.png');
+        if (!response.ok) throw new Error('Failed to fetch');
+        const blob = await response.blob();
+        return await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+        });
+    } catch (e) {
+        console.warn('Could not load Multi signature image:', e);
+        return null;
+    }
 }
 
 // Function to generate a flattened footer (text + signature in one image)
@@ -201,10 +199,10 @@ async function generateFlattenedFooterMulti(signatureDataUrl, nif, ice, tel) {
         if (signatureDataUrl) {
             const img = new Image();
             img.onload = () => {
-                // Signature position (right side)
-                const sigWidth = 700;
+                // Signature position (right side) - increased size from 700 to 900
+                const sigWidth = 800;
                 const sigHeight = (img.height / img.width) * sigWidth;
-                ctx.drawImage(img, 1700, 80, sigWidth, sigHeight);
+                ctx.drawImage(img, 1600, 20, sigWidth, sigHeight);
                 resolve(canvas.toDataURL('image/png'));
             };
             img.onerror = () => resolve(canvas.toDataURL('image/png'));
@@ -217,7 +215,7 @@ async function generateFlattenedFooterMulti(signatureDataUrl, nif, ice, tel) {
 
 
 // Download invoice as PDF - MULTI TRAVAUX TETOUAN Design
-window.downloadInvoicePDFMulti = async function (invoiceId) {
+window.downloadInvoicePDFMulti = async function (invoiceId, returnBlob = false, options = {}) {
     try {
         console.log('📥 Generating PDF for invoice:', invoiceId);
 
@@ -233,9 +231,37 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
         console.log('🔍 Invoice type:', invoice.document_type);
         console.log('🔍 Current Order number:', invoice.document_numero_Order);
 
-        // Show dialog with checkbox for FACTURE type (only if Order exists)
-        // Show dialog with checkbox for FACTURE type (only if Order exists)
-        if (invoice.document_type === 'facture' && invoice.document_numero_Order && invoice.document_numero_Order.trim() !== '') {
+        // Extract options for bulk download
+        const skipModals = options.skipModals || false;
+        let includeOrder = options.includeOrder !== undefined ? options.includeOrder : true;
+        let bulkIncludeSignature = options.includeSignature !== undefined ? options.includeSignature : false;
+        let bulkIncludeZeroProducts = options.includeZeroProducts !== undefined ? options.includeZeroProducts : false;
+        let selectedNotesFontSize = options.selectedFontSize || 'medium';
+
+        // Initialize includeSignature variable BEFORE using it
+        let includeSignature = skipModals ? bulkIncludeSignature : false;
+
+        // Apply includeOrder from bulk options when skipModals is true
+        const orderNumber = invoice.document_numero_Order || invoice.document_numero_order;
+        if (skipModals) {
+            console.log('🚀 [MULTI PDF] SKIP MODALS MODE - Applying options directly');
+            console.log('🚀 [MULTI PDF] includeOrder:', includeOrder);
+            console.log('🚀 [MULTI PDF] bulkIncludeSignature:', bulkIncludeSignature);
+            console.log('🚀 [MULTI PDF] selectedNotesFontSize:', selectedNotesFontSize);
+            
+            // Bulk download: apply options directly without modals
+            if (!includeOrder) {
+                console.log('⚠️ [MULTI PDF] Removing order number from invoice');
+                invoice.document_numero_Order = null;
+                invoice.document_numero_order = null;
+            }
+            
+            // Set signature and font size from bulk options (already set above)
+            includeSignature = bulkIncludeSignature;
+            selectedNotesFontSize = selectedNotesFontSize;
+            
+            console.log('✅ [MULTI PDF] Skip modals completed, proceeding to PDF generation...');
+        } else if (invoice.document_type === 'facture' && orderNumber && orderNumber.trim() !== '') {
             const includeOrderResult = await new Promise((resolve) => {
                 const overlay = document.createElement('div');
                 overlay.className = 'custom-modal-overlay';
@@ -248,7 +274,7 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
                         </div>
                         <div class="custom-modal-body">
                             <!-- Order Number Toggle -->
-                             <p style="margin-bottom:1.25rem;color:#e0e0e0;font-size:0.95rem;">N° Order actuel: <strong style="color:#2196F3;font-size:1.05rem;">${invoice.document_numero_Order}</strong></p>
+                             <p style="margin-bottom:1.25rem;color:#e0e0e0;font-size:0.95rem;">N° Order actuel: <strong style="color:#2196F3;font-size:1.05rem;">${orderNumber}</strong></p>
                             <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #2196F3;border-radius:10px;transition:all 0.2s ease; margin-bottom: 1.5rem;">
                                 <input type="checkbox" id="includeOrderCheckbox" checked style="width:20px;height:20px;margin-right:1rem;cursor:pointer;accent-color:#2196F3;">
                                 <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">
@@ -331,16 +357,16 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
             if (!includeOrderResult.includeOrder) {
                 console.log('⚠️ User chose not to include Order number in PDF');
                 invoice.document_numero_Order = null;
+                invoice.document_numero_order = null;
             } else {
-                console.log('✅ Including Order number in PDF:', invoice.document_numero_Order);
+                console.log('✅ Including Order number in PDF:', orderNumber);
             }
             // Store font size for later use
-            var selectedNotesFontSize = includeOrderResult.notesFontSize;
+            selectedNotesFontSize = includeOrderResult.notesFontSize;
         }
 
         // Dedicated Prompt for Signature (Yes/No) - ONLY FOR DEVIS
-        let includeSignature = false;
-        if (invoice.document_type === 'devis') {
+        if (!skipModals && invoice.document_type === 'devis') {
             includeSignature = await new Promise((resolve) => {
                 const overlay = document.createElement('div');
                 overlay.className = 'custom-modal-overlay';
@@ -432,12 +458,13 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
             });
             console.log('📄 User choice for signature (Multi Devis):', includeSignature.include ? 'Yes' : 'No');
             // Store font size from Devis modal
-            var selectedNotesFontSize = includeSignature.notesFontSize;
+            selectedNotesFontSize = includeSignature.notesFontSize;
             // Update includeSignature to boolean
             includeSignature = includeSignature.include;
-        } else if (!selectedNotesFontSize) {
+        } else if (!skipModals && !selectedNotesFontSize) {
             // If normal invoice WITHOUT order number (no first modal shown), show simple font size modal
-            if (invoice.document_type === 'facture' && (!invoice.document_numero_Order || invoice.document_numero_Order.trim() === '')) {
+            const checkOrderNumber = invoice.document_numero_Order || invoice.document_numero_order;
+            if (invoice.document_type === 'facture' && (!checkOrderNumber || checkOrderNumber.trim() === '')) {
                 const fontSizeResult = await new Promise((resolve) => {
                     const overlay = document.createElement('div');
                     overlay.className = 'custom-modal-overlay';
@@ -504,7 +531,7 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
                     });
                     setTimeout(() => continueBtn.focus(), 100);
                 });
-                var selectedNotesFontSize = fontSizeResult;
+                selectedNotesFontSize = fontSizeResult;
             } else {
                 console.log('📄 Document type is not devis, skipping signature prompt for Multi.');
             }
@@ -517,9 +544,9 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
             parseFloat(p.quantite) === 0 || parseFloat(p.prix_unitaire_ht) === 0
         );
 
-        let includeZeroProducts = true; // Default: include all products
+        let includeZeroProducts = bulkIncludeZeroProducts; // Use bulk option if provided
 
-        if (hasZeroProducts) {
+        if (!skipModals && hasZeroProducts) {
             includeZeroProducts = await new Promise((resolve) => {
                 const overlay = document.createElement('div');
                 overlay.className = 'custom-modal-overlay';
@@ -596,18 +623,21 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
         // Use the user's choice (includeSignature) AND verify it's a devis (though prompt only appears for devis)
         const shouldAddSignature = invoice.document_type === 'devis' && includeSignature;
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('MULTI');
+
         const flattenedFooterData = await generateFlattenedFooterMulti(
             shouldAddSignature ? signatureImgMultiHelper : null,
-            'NIF 68717422 | TP 51001343 | RC 38633 | CNSS 6446237',
-            'ICE : 00380950500031',
-            'Tel: +212 661 307 323'
+            pdfText.footer_line1 || 'NIF 68717422 | TP 51001343 | RC 38633 | CNSS 6446237',
+            pdfText.footer_line2 || 'ICE : 003809505000031',
+            pdfText.footer_line3 || 'Tel: +212 661 307 323'
         );
 
         // Colors - New design
         const darkGrayColor = [96, 125, 139]; // #607D8B
         const lightGrayBg = [236, 239, 241]; // #ECEFF1
 
-        const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         // Function to add header to any page
         const addHeader = (isFirstPage = true) => {
@@ -633,7 +663,7 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
             doc.setFontSize(18);
             doc.setTextColor(96, 125, 139);
             doc.setFont(undefined, 'bold');
-            doc.text('MULTI TRAVAUX TETOUAN', 40, 18);
+            doc.text(pdfText.company_name || 'MULTI TRAVAUX TETOUAN', 40, 22);
 
             // Document Type - Right aligned, underlined
             doc.setFontSize(18);
@@ -654,8 +684,9 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
                 doc.text(`Numéro de facture : ${invoice.document_numero || '-'}`, 195, 26, { align: 'right' });
 
                 // Add Order number on new line below invoice number if exists
-                if (invoice.document_numero_Order && invoice.document_numero_Order.trim() !== '') {
-                    doc.text(`N° Order : ${invoice.document_numero_Order}`, 195, 31, { align: 'right' });
+                const orderNumber = invoice.document_numero_Order || invoice.document_numero_order;
+                if (orderNumber && orderNumber.trim() !== '') {
+                    doc.text(`N° Order : ${orderNumber}`, 195, 31, { align: 'right' });
                     doc.text(`Date de facture : ${dateStr}`, 195, 36, { align: 'right' });
                 } else {
                     doc.text(`Date de facture : ${dateStr}`, 195, 31, { align: 'right' });
@@ -667,13 +698,13 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
             doc.rect(15, 38, 80, 6, 'F');
             doc.setTextColor(255, 255, 255);
             doc.setFontSize(8);
-            doc.text('Email: errbahiabderrahim@gmail.com', 17, 42);
+            doc.text('Email: ' + (pdfText.header_email || 'errbahiabderrahim@gmail.com'), 17, 42);
 
             doc.setFillColor(...lightGrayBg);
             doc.rect(15, 44, 80, 6, 'F');
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(7);
-            doc.text('AV 10 MAI IMM 04 APPART 01 A DROIT - TETOUAN , TETOUAN', 17, 48);
+            doc.text(pdfText.header_address || 'AV 10 MAI IMM 04 APPART 01 A DROIT - TETOUAN , TETOUAN', 17, 48);
 
             // Client Info - Right side with gray background (ONE BOX - dynamic height for wrapping)
             doc.setFontSize(8);
@@ -741,7 +772,7 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
 
         // X Positions (Start of each column)
         const POS_DESC = TABLE_X + 2; // Padding left
-        const POS_QTY = TABLE_X + COL_1_WIDTH + 2; // Left aligned with padding
+        const POS_QTY = TABLE_X + COL_1_WIDTH + COL_2_WIDTH / 2; // Center aligned
         const POS_PU = TABLE_X + COL_1_WIDTH + COL_2_WIDTH + 2; // Left aligned with padding
         const POS_TOTAL = TABLE_X + COL_1_WIDTH + COL_2_WIDTH + COL_3_WIDTH + 2; // Left aligned with padding
 
@@ -756,7 +787,7 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
 
         // Headers
         doc.text('Description', POS_DESC, startY + 5);
-        doc.text('Quantité', POS_QTY, startY + 5);
+        doc.text('Quantité', POS_QTY, startY + 5, { align: 'center' });
         doc.text('Prix unitaire HT', POS_PU, startY + 5);
         doc.text('Prix total HT', POS_TOTAL, startY + 5);
 
@@ -800,7 +831,7 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
                     doc.setFontSize(9);
                     doc.setFont(undefined, 'bold');
                     doc.text('Description', POS_DESC, newStartY + 5);
-                    doc.text('Quantité', POS_QTY, newStartY + 5);
+                    doc.text('Quantité', POS_QTY, newStartY + 5, { align: 'center' });
                     doc.text('Prix unitaire HT', POS_PU, newStartY + 5);
                     doc.text('Prix total HT', POS_TOTAL, newStartY + 5);
 
@@ -849,7 +880,7 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
                     doc.setFontSize(8);
                     const qty = parseFloat(product.quantite);
                     if (showZeroValues || qty !== 0) {
-                        doc.text(String(product.quantite || ''), POS_QTY, currentY + 5 + centerOffset);
+                        doc.text(String(product.quantite || ''), POS_QTY, currentY + 5 + centerOffset, { align: 'center' });
                     }
 
                     // Prices
@@ -889,31 +920,42 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
         doc.setTextColor(0, 0, 0);
         doc.setFont(undefined, 'normal');
         doc.setFontSize(8);
-        doc.text('ATTIJARI WAFA BANQ', 17, fixedBottomY + 10);
+        doc.text('ATTIJARI WAFA BANK', 17, fixedBottomY + 10);
         doc.text('RIB : 007 720 0005979000000953 03', 17, fixedBottomY + 15);
 
         // Totals - Right side with gray background (same Y position)
+        const tvaValue = parseFloat(invoice.tva_rate) || 0;
+        doc.setFontSize(8);
+        doc.setFont(undefined, 'bold');
+
+        // TOTAL HT row
         doc.setFillColor(...darkGrayColor);
         doc.rect(110, fixedBottomY, 85, 6, 'F');
         doc.setTextColor(255, 255, 255);
-        doc.setFontSize(8);
-        doc.setFont(undefined, 'bold');
         doc.text('TOTAL HT', 113, fixedBottomY + 4);
         doc.text(`${formatNumberForPDF(invoice.total_ht)} DH`, 192, fixedBottomY + 4, { align: 'right' });
 
-        doc.setFillColor(255, 255, 255);
-        doc.rect(110, fixedBottomY + 6, 85, 6, 'F');
-        doc.setDrawColor(200, 200, 200);
-        doc.rect(110, fixedBottomY + 6, 85, 6);
-        doc.setTextColor(0, 0, 0);
-        doc.text(`TVA ${invoice.tva_rate}%`, 113, fixedBottomY + 10);
-        doc.text(`${formatNumberForPDF(invoice.montant_tva)} DH`, 192, fixedBottomY + 10, { align: 'right' });
+        if (tvaValue > 0) {
+            // TVA row
+            doc.setFillColor(255, 255, 255);
+            doc.rect(110, fixedBottomY + 6, 85, 6, 'F');
+            doc.setDrawColor(200, 200, 200);
+            doc.rect(110, fixedBottomY + 6, 85, 6);
+            doc.setTextColor(0, 0, 0);
+            doc.text(`TVA ${invoice.tva_rate}%`, 113, fixedBottomY + 10);
+            doc.text(`${formatNumberForPDF(invoice.montant_tva)} DH`, 192, fixedBottomY + 10, { align: 'right' });
 
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(110, fixedBottomY + 12, 85, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.text('TOTAL TTC', 113, fixedBottomY + 16);
-        doc.text(`${formatNumberForPDF(invoice.total_ttc)} DH`, 192, fixedBottomY + 16, { align: 'right' });
+            // TOTAL TTC row
+            doc.setFillColor(...darkGrayColor);
+            doc.rect(110, fixedBottomY + 12, 85, 6, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.text('TOTAL TTC', 113, fixedBottomY + 16);
+            doc.text(`${formatNumberForPDF(invoice.total_ttc)} DH`, 192, fixedBottomY + 16, { align: 'right' });
+        } else {
+            // TVA = 0 -> only display TOTAL HT (no TVA/TTC rows)
+            doc.setDrawColor(200, 200, 200);
+            doc.rect(110, fixedBottomY, 85, 6);
+        }
 
         // Amount in words - below both sections
         const amountWordsY = fixedBottomY + 25;
@@ -922,7 +964,14 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
         doc.setFont(undefined, 'normal');
         const amountInWords = numberToFrenchWords(invoice.total_ttc);
         const docTypeText = invoice.document_type === 'devis' ? 'devis' : 'facture';
-        doc.text(`La Présente ${docTypeText} est Arrêté à la somme de : ${amountInWords}`, 15, amountWordsY, { maxWidth: 130 });
+        const amountText = `La Présente ${docTypeText} est Arrêté à la somme de : ${amountInWords}`;
+        const amountLines = doc.splitTextToSize(amountText, 180); // Use full page width
+        
+        let currentAmountY = amountWordsY;
+        amountLines.forEach(line => {
+            doc.text(line, 15, currentAmountY);
+            currentAmountY += 4; // Line spacing
+        });
 
         // Add notes if any
         const noteResult = await window.electron.dbMulti.getNote(invoiceId);
@@ -938,14 +987,29 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
             const fontSizeKey = selectedNotesFontSize || 'medium';
             const selectedFont = fontSizeMap[fontSizeKey] || fontSizeMap['medium'];
 
-            // Force new page for Notes
-            pages.push(pageCount);
-            doc.addPage();
-            addHeader(false);
-            pageCount++;
-
-            const notesY = 60; // Start at top of new page
+            // Calculate space needed for notes
+            const tempNoteLines = doc.splitTextToSize(noteResult.data, 180);
+            const notesHeight = 6 + (tempNoteLines.length * selectedFont.lineheight); // Title + lines
+            const startAfterAmount = currentAmountY + 3; // Start after the amount text with small gap
             const footerTopY = 270;
+            const availableSpace = footerTopY - startAfterAmount;
+
+            let notesY;
+            let needsNewPage = false;
+
+            // Check if notes fit on current page
+            if (notesHeight > availableSpace) {
+                // Not enough space - add new page
+                needsNewPage = true;
+                pages.push(pageCount);
+                doc.addPage();
+                addHeader(false);
+                pageCount++;
+                notesY = 60; // Start at top of new page
+            } else {
+                // Enough space - add notes on current page
+                notesY = startAfterAmount;
+            }
 
             // Title for notes block
             doc.setFontSize(10);
@@ -999,15 +1063,31 @@ window.downloadInvoicePDFMulti = async function (invoiceId) {
             addFooter(i + 1, totalPages);
         }
 
-        // Save PDF
-        const docNumero = invoice.document_numero || invoice.document_numero_devis || 'N';
-        const filename = `${invoice.document_type === 'devis' ? 'Devis' : 'Facture'}_${docNumero}_${invoice.client_nom}-MULTI.pdf`;
-        doc.save(filename);
-
-        window.notify.success('Succès', 'PDF téléchargé avec succès', 3000);
+        console.log('🎯 [MULTI PDF] Reached end of PDF generation, preparing output...');
+        console.log('🎯 [MULTI PDF] returnBlob:', returnBlob);
+        
+        // Return blob for bulk download OR save PDF for single download
+        if (returnBlob) {
+            console.log('📦 [MULTI PDF] Generating blob output...');
+            const blob = doc.output('blob');
+            console.log('✅ [MULTI PDF] Blob generated successfully, size:', blob.size, 'bytes');
+            return blob;
+        } else {
+            console.log('💾 [MULTI PDF] Saving PDF file...');
+            const docNumero = invoice.document_numero || invoice.document_numero_devis || 'N';
+            const filename = `${invoice.document_type === 'devis' ? 'Devis' : 'Facture'}_${docNumero}_${invoice.client_nom}-MULTI.pdf`;
+            console.log('📄 [MULTI PDF] Filename:', filename);
+            doc.save(filename);
+            window.notify.success('Succès', 'PDF téléchargé avec succès', 3000);
+            console.log('✅ [MULTI PDF] PDF saved successfully');
+        }
 
     } catch (error) {
-        console.error('❌ Error generating PDF:', error);
-        window.notify.error('Erreur', 'Impossible de générer le PDF: ' + error.message, 4000);
+        console.error('💥 [MULTI PDF] FATAL ERROR in PDF generation:', error);
+        console.error('💥 [MULTI PDF] Error stack:', error.stack);
+        if (!returnBlob) {
+            window.notify.error('Erreur', 'Impossible de générer le PDF: ' + error.message, 4000);
+        }
+        return null;
     }
 }

@@ -1,4 +1,13 @@
 // Create Invoice Page - MRY Company
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormat(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    // Remove trailing zeros: 100.50 → 100.5, 100.00 → 100
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 function CreateInvoiceMRYPage() {
     return `
         <div class="desktop-app">
@@ -40,7 +49,7 @@ function CreateInvoiceMRYPage() {
                             <h2>📦 Informations du client</h2>
                         </div>
                         <div class="section-body">
-                            <div class="form-row">
+                            <div class="form-row" style="grid-template-columns: 2fr 1fr 1fr;">
                                 <div class="form-field" style="position: relative;">
                                     <label>Nom du client <span class="required">*</span></label>
                                     <input type="text" id="clientNom" placeholder="Rechercher ou saisir un client" 
@@ -51,6 +60,10 @@ function CreateInvoiceMRYPage() {
                                 <div class="form-field">
                                     <label>N° ICE</label>
                                     <input type="text" id="clientICE" placeholder="Numéro ICE (optionnel)">
+                                </div>
+                                <div class="form-field">
+                                    <label>IF</label>
+                                    <input type="text" id="clientIF" placeholder="Identifiant Fiscal (chiffres uniquement)" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                                 </div>
                             </div>
                         </div>
@@ -100,22 +113,28 @@ function CreateInvoiceMRYPage() {
 
                     <!-- Section 4: Products -->
                     <div class="invoice-section">
-                        <div class="section-header">
+                        <div class="section-header" style="display: flex; justify-content: space-between; align-items: center;">
                             <h2>📊 Produits et services</h2>
-                            <button type="button" class="add-product-btn" onclick="addProductRow()">
-                                <span>+ Ajouter un produit</span>
-                            </button>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <button type="button" id="toggleDragCreateMRY" onclick="toggleDragModeCreateMRY()" title="Activer/Désactiver le glisser-déposer" style="background:#3e3e42; border:1px solid #555; color:#aaa; border-radius:6px; cursor:pointer; padding:0.4rem 0.8rem; font-size:0.85rem; display:flex; align-items:center; gap:0.4rem;">
+                                    <span>⋮⋮</span><span id="toggleDragLabelCreateMRY">Réorganiser: OFF</span>
+                                </button>
+                                <button type="button" class="add-product-btn" onclick="addProductRow()">
+                                    <span>+ Ajouter un produit</span>
+                                </button>
+                            </div>
                         </div>
                         <div class="section-body">
                             <div class="products-table-container">
                                 <table class="products-table">
                                     <thead>
                                         <tr>
-                                            <th>Désignation</th>
-                                            <th>Quantité</th>
-                                            <th>Prix unitaire HT</th>
-                                            <th>Total HT</th>
-                                            <th>Actions</th>
+                                            <th style="width: 20px; padding: 0.5rem 0.25rem;"></th>
+                                            <th style="width: 50%;">Désignation</th>
+                                            <th style="width: 120px;">Quantité</th>
+                                            <th style="width: 140px;">Prix unitaire HT</th>
+                                            <th style="width: 120px;">Total HT</th>
+                                            <th style="width: 60px;">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="productsTableBody">
@@ -149,14 +168,43 @@ function CreateInvoiceMRYPage() {
                         </div>
                     </div>
 
-                    <!-- Section 5: Notes -->
+                    <!-- Section 5: Notes & Options -->
                     <div class="invoice-section">
                         <div class="section-header">
-                            <h2>📝 Notes</h2>
+                            <h2>📝 Notes & Options</h2>
                         </div>
                         <div class="section-body">
+                            <!-- Featured & Private Notes - Admin Only -->
+                            <div id="adminFieldsMRY" style="display: none;">
+                                <!-- Featured Checkbox -->
+                                <div class="form-field" style="margin-bottom: 1.5rem;">
+                                    <label style="display: flex; align-items: center; cursor: pointer; user-select: none;">
+                                        <input type="checkbox" id="invoiceFeaturedMRY" 
+                                               style="width: 20px; height: 20px; margin-right: 0.75rem; cursor: pointer; accent-color: #ffa726;">
+                                        <span style="font-size: 1rem; font-weight: 600;">
+                                            ⭐ Marquer comme facture importante/prioritaire
+                                        </span>
+                                    </label>
+                                    <small style="color: #999; font-size: 0.85rem; display: block; margin-top: 0.5rem; margin-left: 2rem;">
+                                        Les factures marquées peuvent être filtrées dans la liste des factures.
+                                    </small>
+                                </div>
+
+                                <!-- Private Notes -->
+                                <div class="form-field" style="margin-bottom: 1.5rem;">
+                                    <label>📋 Notes privées (usage interne uniquement)</label>
+                                    <textarea id="invoicePrivateNotesMRY" rows="3" 
+                                              placeholder="Notes internes pour identifier ou classer cette facture (ne s'affichent PAS dans le PDF)..."
+                                              style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 2px solid #3e3e42; border-radius: 8px; color: #fff; font-size: 0.95rem; resize: vertical; font-family: inherit;"></textarea>
+                                    <small style="color: #ff9800; font-size: 0.85rem; display: block; margin-top: 0.5rem;">
+                                        ⚠️ Ces notes sont privées et ne seront JAMAIS affichées dans le PDF généré.
+                                    </small>
+                                </div>
+                            </div>
+
+                            <!-- Public Notes -->
                             <div class="form-field">
-                                <label>Notes supplémentaires (optionnel)</label>
+                                <label>📄 Notes pour le PDF (optionnel)</label>
                                 <textarea id="invoiceNotesMRY" rows="4" 
                                           placeholder="Ajoutez des notes ou remarques concernant cette facture..."
                                           style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 2px solid #3e3e42; border-radius: 8px; color: #fff; font-size: 0.95rem; resize: vertical; font-family: inherit;"></textarea>
@@ -226,15 +274,15 @@ window.handleDocumentTypeChange = async function () {
 
             // Get highest main number based on type
             if (type === 'facture') {
-                const factures = invoices.filter(inv => inv.document_numero);
+                const factures = invoices.filter(inv => inv.document_type === 'facture' && inv.document_numero);
                 lastNumbers.main = getMaxForYear(factures, 'document_numero', currentYear);
 
                 // Get highest N° Order
-                const orders = invoices.filter(inv => inv.document_numero_Order);
+                const orders = invoices.filter(inv => inv.document_type === 'facture' && inv.document_numero_Order);
                 lastNumbers.order = getMaxForYear(orders, 'document_numero_Order', currentYear);
 
             } else if (type === 'devis') {
-                const devisList = invoices.filter(inv => inv.document_numero_devis);
+                const devisList = invoices.filter(inv => inv.document_type === 'devis' && inv.document_numero_devis);
                 lastNumbers.main = getMaxForYear(devisList, 'document_numero_devis', currentYear);
             }
         }
@@ -394,8 +442,7 @@ window.autoFormatDocumentNumberOnBlur = function (input) {
 
         if (dateInput && dateInput.value) {
             // استخراج السنة من التاريخ المختار (YYYY-MM-DD)
-            const selectedDate = new Date(dateInput.value);
-            year = selectedDate.getFullYear();
+            year = parseInt(dateInput.value.substring(0, 4)) || year;
             console.log('📅 [AUTO FORMAT MRY] Using year from date field:', year);
         } else {
             console.log('📅 [AUTO FORMAT MRY] Using current year:', year);
@@ -477,8 +524,11 @@ window.handleArrowNavigation = function (event, currentRowId, currentCellIndex) 
 // Helper function to focus a specific cell in a row
 function focusCellMry(row, cellIndex) {
     const cells = row.querySelectorAll('td');
-    if (cells[cellIndex]) {
-        const input = cells[cellIndex].querySelector('textarea, input');
+    // cellIndex: 0=designation, 1=quantity, 2=price
+    // But table has drag handle as first column, so add +1
+    const actualIndex = cellIndex + 1;
+    if (cells[actualIndex]) {
+        const input = cells[actualIndex].querySelector('textarea, input');
         if (input) {
             input.focus();
             // For text inputs, move cursor to end
@@ -494,13 +544,21 @@ function focusCellMry(row, cellIndex) {
 
 // Add product row (Global)
 let productRowCounter = 0;
+let dragModeCreateMRY = false;
+let draggedRowCreateMRY = null;
+let draggedIndexCreateMRY = null;
+
 window.addProductRow = function () {
     const tbody = document.getElementById('productsTableBody');
     const rowId = `product-${productRowCounter++}`;
 
     const row = document.createElement('tr');
     row.id = rowId;
+    row.setAttribute('draggable', 'false');
     row.innerHTML = `
+        <td style="cursor: default; user-select: none; width: 20px; padding: 0.5rem 0.25rem; text-align: center; color: #444; font-size: 16px;" class="drag-handle" title="Activer Réorganiser pour glisser">
+            ⋮⋮
+        </td>
         <td>
             <textarea class="product-designation" rows="2" placeholder="Description du produit..." onkeydown="handleArrowNavigation(event, '${rowId}', 0)"></textarea>
         </td>
@@ -510,7 +568,7 @@ window.addProductRow = function () {
                    onkeydown="handleArrowNavigation(event, '${rowId}', 1)">
         </td>
         <td>
-            <input type="number" class="product-price" step="0.01" placeholder="0.00"
+            <input type="number" class="product-price" step="any" placeholder="0.00"
                    onchange="calculateRowTotal('${rowId}')" onblur="calculateRowTotal('${rowId}')"
                    onkeydown="handleArrowNavigation(event, '${rowId}', 2)">
         </td>
@@ -527,7 +585,24 @@ window.addProductRow = function () {
         </td>
     `;
 
+    row.addEventListener('dragstart', handleDragStartCreateMRY);
+    row.addEventListener('dragover', handleDragOverCreateMRY);
+    row.addEventListener('drop', handleDropCreateMRY);
+    row.addEventListener('dragend', handleDragEndCreateMRY);
+
+    const inputs = row.querySelectorAll('input, textarea');
+    inputs.forEach(input => {
+        input.addEventListener('mousedown', () => row.setAttribute('draggable', 'false'));
+        input.addEventListener('blur', () => { if (dragModeCreateMRY) row.setAttribute('draggable', 'true'); });
+    });
+
     tbody.appendChild(row);
+
+    if (dragModeCreateMRY) {
+        row.setAttribute('draggable', 'true');
+        row.querySelector('.drag-handle').style.cursor = 'grab';
+        row.querySelector('.drag-handle').style.color = '#888';
+    }
 }
 
 // Calculate row total (Global)
@@ -560,7 +635,7 @@ window.calculateRowTotal = function (rowId) {
     console.log('🔍 MRY Row Calc - total:', total);
 
     // Use simple format without spaces for calculations
-    row.querySelector('.product-total').textContent = total.toFixed(2) + ' DH';
+    row.querySelector('.product-total').textContent = smartFormat(total) + ' DH';
 
     calculateTotals();
 }
@@ -569,6 +644,69 @@ window.calculateRowTotal = function (rowId) {
 window.deleteProductRow = function (rowId) {
     document.getElementById(rowId).remove();
     calculateTotals();
+}
+
+// Drag mode toggle for create
+window.toggleDragModeCreateMRY = function () {
+    dragModeCreateMRY = !dragModeCreateMRY;
+    const btn = document.getElementById('toggleDragCreateMRY');
+    const label = document.getElementById('toggleDragLabelCreateMRY');
+    const tbody = document.getElementById('productsTableBody');
+    Array.from(tbody.querySelectorAll('tr')).forEach(row => {
+        row.setAttribute('draggable', dragModeCreateMRY ? 'true' : 'false');
+        const handle = row.querySelector('.drag-handle');
+        if (handle) {
+            handle.style.cursor = dragModeCreateMRY ? 'grab' : 'default';
+            handle.style.color = dragModeCreateMRY ? '#888' : '#444';
+        }
+    });
+    if (dragModeCreateMRY) {
+        btn.style.background = '#4caf50'; btn.style.color = '#fff'; btn.style.borderColor = '#4caf50';
+        label.textContent = 'Réorganiser: ON';
+    } else {
+        btn.style.background = '#3e3e42'; btn.style.color = '#aaa'; btn.style.borderColor = '#555';
+        label.textContent = 'Réorganiser: OFF';
+    }
+}
+
+// Drag and drop handlers for create
+function handleDragStartCreateMRY(e) {
+    if (!dragModeCreateMRY) return;
+    draggedRowCreateMRY = e.currentTarget;
+    const rows = Array.from(document.getElementById('productsTableBody').querySelectorAll('tr'));
+    draggedIndexCreateMRY = rows.indexOf(draggedRowCreateMRY);
+    e.currentTarget.style.opacity = '0.5';
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', draggedIndexCreateMRY);
+}
+
+function handleDragOverCreateMRY(e) {
+    if (!dragModeCreateMRY) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const targetRow = e.target.closest('tr');
+    if (targetRow && targetRow !== draggedRowCreateMRY) targetRow.style.borderTop = '2px solid #4caf50';
+}
+
+function handleDropCreateMRY(e) {
+    if (!dragModeCreateMRY) return;
+    e.preventDefault(); e.stopPropagation();
+    const targetRow = e.target.closest('tr');
+    if (!targetRow || targetRow === draggedRowCreateMRY) return;
+    targetRow.style.borderTop = '';
+    const tbody = document.getElementById('productsTableBody');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    const dropIndex = rows.indexOf(targetRow);
+    if (draggedIndexCreateMRY === null || draggedIndexCreateMRY === dropIndex) return;
+    if (draggedIndexCreateMRY < dropIndex) tbody.insertBefore(draggedRowCreateMRY, targetRow.nextSibling);
+    else tbody.insertBefore(draggedRowCreateMRY, targetRow);
+    calculateTotals();
+}
+
+function handleDragEndCreateMRY(e) {
+    e.currentTarget.style.opacity = '1';
+    Array.from(document.getElementById('productsTableBody').querySelectorAll('tr')).forEach(r => r.style.borderTop = '');
+    draggedRowCreateMRY = null; draggedIndexCreateMRY = null;
 }
 
 // Calculate all totals (Global)
@@ -658,8 +796,8 @@ window.searchClients = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClients = allClients.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
 
@@ -686,7 +824,7 @@ function displayClientsList() {
 
     dropdown.innerHTML = filteredClients.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClient('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClient('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -723,9 +861,10 @@ window.hideClientsList = function () {
 }
 
 // Select a client from the list
-window.selectClient = function (nom, ice) {
+window.selectClient = function (nom, ice, clientIf) {
     document.getElementById('clientNom').value = nom;
     document.getElementById('clientICE').value = ice;
+    document.getElementById('clientIF').value = clientIf || '';
 
     const dropdown = document.getElementById('clientsDropdown');
     dropdown.style.display = 'none';
@@ -975,7 +1114,7 @@ function initializeInvoiceForm() {
         // Set default date
         const dateInput = document.getElementById('documentDate');
         if (dateInput) {
-            dateInput.value = new Date().toISOString().split('T')[0];
+            dateInput.value = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
         }
 
         // Load delivery persons
@@ -1014,7 +1153,7 @@ function initializeInvoiceForm() {
         const dateInput = document.getElementById('documentDate');
         if (dateInput) {
             // Set today's date as default
-            const today = new Date().toISOString().split('T')[0];
+            const today = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
             dateInput.value = today;
         }
 
@@ -1232,7 +1371,8 @@ async function handleInvoiceSubmit(e) {
             company_code: 'MRY',
             client: {
                 nom: document.getElementById('clientNom').value,
-                ICE: document.getElementById('clientICE').value
+                ICE: document.getElementById('clientICE').value,
+                IF: document.getElementById('clientIF')?.value || ''
             },
             document: {
                 type: document.getElementById('documentType').value,
@@ -1246,7 +1386,22 @@ async function handleInvoiceSubmit(e) {
             products: [],
             totals: {
                 total_ht: parseFloat(document.getElementById('totalHT').textContent.replace('DH', '').trim()) || 0,
-                tva_rate: isNaN(parseFloat(document.getElementById('tvaRate').value)) ? 20 : parseFloat(document.getElementById('tvaRate').value),
+                tva_rate: (() => {
+                    const tvaValue = document.getElementById('tvaRate').value.trim();
+                    const parsedTva = parseFloat(tvaValue);
+                    const finalTva = (tvaValue === '' || isNaN(parsedTva)) ? 20 : parsedTva;
+                    
+                    // 🔍 DEBUG LOGS
+                    console.log('🔍 [MRY CREATE] TVA DEBUG:');
+                    console.log('  - Raw value from input:', document.getElementById('tvaRate').value);
+                    console.log('  - Trimmed value:', tvaValue);
+                    console.log('  - Parsed TVA:', parsedTva);
+                    console.log('  - Is NaN?:', isNaN(parsedTva));
+                    console.log('  - Is empty?:', tvaValue === '');
+                    console.log('  - Final TVA to save:', finalTva);
+                    
+                    return finalTva;
+                })(),
                 montant_tva: parseFloat(document.getElementById('montantTVA').textContent.replace('DH', '').trim()) || 0,
                 total_ttc: parseFloat(document.getElementById('totalTTC').textContent.replace('DH', '').trim()) || 0
             }
@@ -1328,10 +1483,12 @@ async function handleInvoiceSubmit(e) {
         });
 
         console.log('📝 Saving invoice:', formData);
+        console.log('📅 [DATE DEBUG] Date being sent to backend:', formData.document.date, '| Type:', typeof formData.document.date);
 
         // Save to database
         const result = await window.electron.db.createInvoice(formData);
 
+        console.log('📅 [DATE DEBUG] Full result from backend:', JSON.stringify(result.data));
         if (result.success) {
             const invoiceId = result.data.id;
             console.log('✅ Invoice saved with ID:', invoiceId);
@@ -1401,6 +1558,16 @@ async function handleInvoiceSubmit(e) {
                 await window.electron.db.saveNote(invoiceId, noteText);
             }
 
+            // Save featured status and private notes
+            const isFeatured = document.getElementById('invoiceFeaturedMRY')?.checked ? 1 : 0;
+            const privateNotes = document.getElementById('invoicePrivateNotesMRY')?.value?.trim() || '';
+            if (isFeatured || privateNotes) {
+                await window.electron.db.updateInvoiceMetadata(invoiceId, {
+                    is_featured: isFeatured,
+                    private_notes: privateNotes
+                });
+            }
+
             // Remove loading overlay
             if (overlay) overlay.remove();
 
@@ -1411,10 +1578,14 @@ async function handleInvoiceSubmit(e) {
                 4000
             );
 
-            // Navigate after a short delay
-            setTimeout(() => {
-                router.navigate('/dashboard-mry');
-            }, 1000);
+            // Show payment modal for factures only
+            if (formData.document.type === 'facture') {
+                showPaymentModalMRY(invoiceId, formData.client.nom);
+            } else {
+                setTimeout(() => {
+                    router.navigate('/dashboard-mry');
+                }, 1000);
+            }
         } else {
             throw new Error(result.error);
         }
@@ -1444,6 +1615,15 @@ async function handleInvoiceSubmit(e) {
 // Call initialization when page is rendered
 window.initInvoiceFormPage = function () {
     console.log('🔄 Initializing invoice form page...');
+
+    // Show admin-only fields (Featured & Private Notes) for super users
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const isSuperUser = (user.email === 'redouanerrebbahi99@gmail.com' || user.can_auto_validate === true);
+    const adminFields = document.getElementById('adminFieldsMRY');
+    if (adminFields && isSuperUser) {
+        adminFields.style.display = 'block';
+    }
+
     initializeInvoiceForm();
 };
 
@@ -1677,7 +1857,7 @@ window.showMissingNumbersMRY = async function (selectedYear = null) {
         let availableYears = [new Date().getFullYear()];
         if (invoicesResult.success && invoicesResult.data) {
             const years = invoicesResult.data.map(inv => {
-                const year = new Date(inv.document_date).getFullYear();
+                const year = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
                 return year;
             });
             availableYears = [...new Set([...years, new Date().getFullYear()])].sort((a, b) => b - a);
@@ -1819,7 +1999,7 @@ window.showMissingDevisNumbersMRY = async function (selectedYear = null) {
         let availableYears = [new Date().getFullYear()];
         if (invoicesResult.success && invoicesResult.data) {
             const years = invoicesResult.data.map(inv => {
-                const year = new Date(inv.document_date).getFullYear();
+                const year = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
                 return year;
             });
             availableYears = [...new Set([...years, new Date().getFullYear()])].sort((a, b) => b - a);

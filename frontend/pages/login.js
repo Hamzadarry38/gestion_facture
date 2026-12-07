@@ -75,7 +75,7 @@ function LoginPage() {
                             </button>
                         </form>
                         <div style="margin-top: 2rem; text-align: center; border-top: 1px solid #3e3e42; padding-top: 1rem;">
-                            <a href="https://redouan.ddns.net/facture/" target="_blank" style="color: #2196f3; text-decoration: none; font-size: 0.9rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem;">
+                            <a href="#" onclick="(function(e){e.preventDefault();var u=localStorage.getItem('API_BASE_URL')||'https://redouan.ddns.net/facture';window.open(u.replace(/\/api$/,'')+'/','_blank');})(event)" style="color: #2196f3; text-decoration: none; font-size: 0.9rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem;">
                                 🌐 Accéder au Portail Web
                             </a>
                         </div>
@@ -98,14 +98,21 @@ async function initializeLoginPage() {
         const result = await window.electron.users.getAll();
 
         if (result.success && result.users && result.users.length > 0) {
-            // Display users
-            usersList.innerHTML = result.users.map(user => `
-                <div class="user-card" onclick="selectUser('${user.id}', '${user.name}', '${user.email}')">
-                    <div class="user-avatar">${user.name.charAt(0).toUpperCase()}</div>
-                    <div class="user-name">${user.name}</div>
-                    <div class="user-email">${user.email}</div>
-                </div>
-            `).join('');
+            // Sort users by ID to ensure first user is always at the top
+            const sortedUsers = [...result.users].sort((a, b) => a.id - b.id);
+
+            // Display users with premium design
+            usersList.innerHTML = sortedUsers.map((user, index) => {
+                const isFirst = index === 0;
+                const gradientClass = isFirst ? 'user-card-premium' : 'user-card';
+                return `
+                    <div class="${gradientClass}" onclick="selectUser('${user.id}', '${user.name}', '${user.email}')">
+                        <div class="user-avatar ${isFirst ? 'avatar-premium' : ''}">${user.name.charAt(0).toUpperCase()}</div>
+                        <div class="user-name ${isFirst ? 'name-premium' : ''}">${user.name}</div>
+                        <div class="user-email">${user.email}</div>
+                    </div>
+                `;
+            }).join('');
         } else {
             // No users, show register option
             usersList.innerHTML = `

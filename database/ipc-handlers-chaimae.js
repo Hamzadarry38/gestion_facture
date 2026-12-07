@@ -54,9 +54,9 @@ async function registerChaimaeHandlers() {
         }
     });
 
-    ipcMain.handle('db:chaimae:invoices:getById', async (event, id) => {
+    ipcMain.handle('db:chaimae:invoices:getById', async (event, id, userEmail) => {
         try {
-            return await apiClient.getInvoiceById(id);
+            return await apiClient.getInvoiceById(id, userEmail);
         } catch (error) {
             console.error('❌ Error getting CHAIMAE invoice (API):', error);
             return { success: false, error: error.message };
@@ -81,11 +81,52 @@ async function registerChaimaeHandlers() {
         }
     });
 
+    // Partial Payments handlers for CHAIMAE
+    ipcMain.handle('db:chaimae:invoices:getPayments', async (event, invoiceId) => {
+        try {
+            return await apiClient.getInvoicePayments(invoiceId);
+        } catch (error) {
+            console.error('[CHAIMAE] Error getting invoice payments (API):', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('db:chaimae:invoices:addPayment', async (event, invoiceId, paymentData) => {
+        try {
+            return await apiClient.addInvoicePayment(invoiceId, paymentData);
+        } catch (error) {
+            console.error('[CHAIMAE] Error adding invoice payment (API):', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('db:chaimae:invoices:deletePayment', async (event, invoiceId, paymentId) => {
+        try {
+            return await apiClient.deleteInvoicePayment(invoiceId, paymentId);
+        } catch (error) {
+            console.error('[CHAIMAE] Error deleting invoice payment (API):', error);
+            return { success: false, error: error.message };
+        }
+    });
+
     ipcMain.handle('db:chaimae:invoices:delete', async (event, id) => {
         try {
             return await apiClient.deleteInvoice(id);
         } catch (error) {
             console.error('❌ Error deleting CHAIMAE invoice (API):', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    // Update invoice metadata (featured status & private notes)
+    ipcMain.handle('db:chaimae:updateInvoiceMetadata', async (event, id, metadata) => {
+        console.log(`🔧 [CHAIMAE IPC] updateInvoiceMetadata called - ID: ${id}, metadata:`, JSON.stringify(metadata));
+        try {
+            const result = await apiClient.updateInvoiceMetadata(id, metadata);
+            console.log(`🔧 [CHAIMAE IPC] updateInvoiceMetadata result:`, JSON.stringify(result));
+            return result;
+        } catch (error) {
+            console.error('[CHAIMAE] Error updating invoice metadata:', error);
             return { success: false, error: error.message };
         }
     });
@@ -162,18 +203,11 @@ async function registerChaimaeHandlers() {
 
     // --- LEGACY SQLITE HANDLERS (Unchanged) ---
 
-    // --- Global Invoices (PostgreSQL Cloud Version) ---
+    // --- Global Invoices (Local SQLite - globalInvoiceOps) ---
     ipcMain.handle('db:chaimae:globalInvoices:create', async (event, globalInvoiceData) => {
         try {
-            const giData = {
-                ...globalInvoiceData,
-                company_code: COMPANY_CODE
-            };
-            const apiRes = await apiClient.createGlobalInvoice(giData);
-            if (apiRes.success) {
-                return { success: true, data: { id: apiRes.data.id } };
-            }
-            return { success: false, error: apiRes.error || 'API Error' };
+            const id = globalInvoiceOps.create(globalInvoiceData);
+            return { success: true, data: { id } };
         } catch (error) {
             console.error('❌ Error in db:chaimae:globalInvoices:create:', error);
             return { success: false, error: error.message };
@@ -182,11 +216,8 @@ async function registerChaimaeHandlers() {
 
     ipcMain.handle('db:chaimae:globalInvoices:getById', async (event, id) => {
         try {
-            const apiRes = await apiClient.getGlobalInvoiceById(id);
-            if (apiRes.success) {
-                return { success: true, data: apiRes.data };
-            }
-            return { success: true, data: null };
+            const data = globalInvoiceOps.getById(id);
+            return { success: true, data };
         } catch (error) {
             console.error('❌ Error in db:chaimae:globalInvoices:getById:', error);
             return { success: false, error: error.message };
@@ -195,8 +226,8 @@ async function registerChaimaeHandlers() {
 
     ipcMain.handle('db:chaimae:globalInvoices:getAll', async () => {
         try {
-            const apiRes = await apiClient.getGlobalInvoices(COMPANY_CODE);
-            return apiRes;
+            const data = globalInvoiceOps.getAll();
+            return { success: true, data };
         } catch (error) {
             console.error('❌ Error in db:chaimae:globalInvoices:getAll:', error);
             return { success: false, error: error.message };
@@ -205,7 +236,8 @@ async function registerChaimaeHandlers() {
 
     ipcMain.handle('db:chaimae:globalInvoices:update', async (event, id, globalInvoiceData) => {
         try {
-            return await apiClient.updateGlobalInvoice(id, globalInvoiceData);
+            const result = globalInvoiceOps.update(id, globalInvoiceData);
+            return { success: true, data: result };
         } catch (error) {
             console.error('❌ Error in db:chaimae:globalInvoices:update:', error);
             return { success: false, error: error.message };
@@ -214,7 +246,8 @@ async function registerChaimaeHandlers() {
 
     ipcMain.handle('db:chaimae:globalInvoices:delete', async (event, id) => {
         try {
-            return await apiClient.deleteGlobalInvoice(id);
+            const result = globalInvoiceOps.delete(id);
+            return { success: true, data: result };
         } catch (error) {
             console.error('❌ Error in db:chaimae:globalInvoices:delete:', error);
             return { success: false, error: error.message };
@@ -496,9 +529,9 @@ async function registerChaimaeHandlers() {
         }
     });
 
-    ipcMain.handle('db:chaimae:invoices:validate', async (event, id, status) => {
+    ipcMain.handle('db:chaimae:invoices:validate', async (event, id, status, userEmail) => {
         try {
-            return await apiClient.validateInvoice(id, status);
+            return await apiClient.validateInvoice(id, status, userEmail);
         } catch (error) {
             console.error('❌ Error validating CHAIMAE invoice (API):', error);
             return { success: false, error: error.message };

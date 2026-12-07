@@ -34,9 +34,54 @@ try {
 const API_URL = configuredApiUrl || DEFAULT_LOCAL_API;
 console.log(`[API Client] Using Base URL: ${API_URL}`);
 console.log(`[API Client] 🌐 DDNS URL: https://redouan.ddns.net/facture`);
-console.log(`[API Client] 🏠 Localhost URL: http://localhost:8001`);
+console.log(`[API Client] 🏠 Localhost URL: https://redouan.ddns.net/facture`);
 console.log(`[API Client] ✅ Active URL: ${API_URL}`);
 
+
+// Fix: Normalize date fields that come back from the API as ISO datetime strings
+// Simply extract the YYYY-MM-DD portion directly from the string without Date parsing
+// This avoids any timezone conversion issues
+const DATE_FIELDS = ['document_date', 'created_at', 'updated_at'];
+function normalizeDateField(value) {
+    if (!value || typeof value !== 'string') return value;
+    // Match ISO datetime format: YYYY-MM-DDTHH:MM:SS
+    if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+        // Just take the date part directly from the string - no Date object, no timezone issues
+        return value.substring(0, 10);
+    }
+    return value;
+}
+
+function normalizeInvoiceDates(obj) {
+    if (!obj || typeof obj !== 'object') return obj;
+    if (Array.isArray(obj)) {
+        return obj.map(item => normalizeInvoiceDates(item));
+    }
+    const result = { ...obj };
+    for (const field of DATE_FIELDS) {
+        if (result[field]) {
+            const original = result[field];
+            result[field] = normalizeDateField(result[field]);
+            if (original !== result[field]) {
+                console.log(`📅 [DATE FIX] ${field}: "${original}" -> "${result[field]}"`);
+            }
+        }
+    }
+    return result;
+}
+
+function normalizeResponseDates(data) {
+    if (!data) return data;
+    // Handle { success: true, data: [...] } or { success: true, data: {...} }
+    if (data.data) {
+        data.data = normalizeInvoiceDates(data.data);
+    }
+    // Handle direct array/object responses
+    if (Array.isArray(data)) {
+        return data.map(item => normalizeInvoiceDates(item));
+    }
+    return data;
+}
 
 const apiClient = axios.create({
     baseURL: API_URL,
@@ -62,10 +107,14 @@ apiClient.interceptors.request.use(
     }
 );
 
-// Add response interceptor to log responses
+// Add response interceptor to log responses AND normalize dates
 apiClient.interceptors.response.use(
     (response) => {
         console.log(`[API Response] ✅ ${response.config.method.toUpperCase()} ${response.config.url} - Status: ${response.status}`);
+        // Normalize date fields in response data to prevent timezone-related off-by-one bugs
+        if (response.data) {
+            response.data = normalizeResponseDates(response.data);
+        }
         return response;
     },
     (error) => {
@@ -126,12 +175,18 @@ const service = {
 
     // Invoices
     getInvoices: async (companyCode) => {
-        const res = await apiClient.get(`/invoices/${companyCode}`);
+        // Add cache-busting parameter to force fresh data (prevents stale "Plus grand numéro")
+        const cacheBuster = Date.now();
+        const res = await apiClient.get(`/invoices/${companyCode}?_t=${cacheBuster}`);
         return res.data;
     },
 
-    getInvoiceById: async (id) => {
-        const res = await apiClient.get(`/invoices/id/${id}`);
+    getInvoiceById: async (id, userEmail) => {
+        // userEmail is passed from frontend through IPC chain
+        // Backend needs this to determine if viewer is Admin (to reset is_modified flag)
+        const res = await apiClient.get(`/invoices/id/${id}`, {
+            params: { user_email: userEmail || '' }
+        });
         return res.data;
     },
 
@@ -142,6 +197,13 @@ const service = {
 
     updateInvoice: async (id, invoiceData) => {
         const res = await apiClient.put(`/invoices/${id}`, invoiceData);
+        return res.data;
+    },
+
+    updateInvoiceMetadata: async (id, metadata) => {
+        console.log(`📡 [API] updateInvoiceMetadata called - ID: ${id}, metadata:`, JSON.stringify(metadata));
+        const res = await apiClient.patch(`/invoices/${id}/metadata`, metadata);
+        console.log(`📡 [API] updateInvoiceMetadata response:`, JSON.stringify(res.data));
         return res.data;
     },
 
@@ -160,6 +222,27 @@ const service = {
         return res.data;
     },
 
+    // Partial Payments
+    getInvoicePayments: async (invoiceId) => {
+        const res = await apiClient.get(`/invoices/${invoiceId}/payments`);
+        return res.data;
+    },
+
+    addInvoicePayment: async (invoiceId, paymentData) => {
+        const res = await apiClient.post(`/invoices/${invoiceId}/payments`, paymentData);
+        return res.data;
+    },
+
+    deleteInvoicePayment: async (invoiceId, paymentId) => {
+        const res = await apiClient.delete(`/invoices/${invoiceId}/payments/${paymentId}`);
+        return res.data;
+    },
+
+    getBatchPayments: async (invoiceIds) => {
+        const res = await apiClient.post('/payments/batch', { invoiceIds });
+        return res.data;
+    },
+
     // Attachments
     getAttachments: async (invoiceId) => {
         const res = await apiClient.get(`/attachments/${invoiceId}`);
@@ -174,6 +257,37 @@ const service = {
     addAttachment: async (attachmentData) => {
         // attachmentData should include { invoice_id, filename, file_type, file_size, file_data (base64) }
         const res = await apiClient.post('/attachments', attachmentData);
+        return res.data;
+    },
+
+    // Upload attachment file to server, returns { success, file_url, filename }
+    // attachmentId (optional): if provided, server will update file_url in DB (migration use case)
+    uploadAttachmentFile: async (company, fileBuffer, filename, mimeType, attachmentId) => {
+        let formData;
+        if (isNode && FormDataNode) {
+            formData = new FormDataNode();
+            formData.append('file', Buffer.from(fileBuffer), { filename, contentType: mimeType });
+            if (attachmentId) formData.append('attachment_id', String(attachmentId));
+            const res = await apiClient.post(`/attachments/upload/${company}`, formData, {
+                headers: formData.getHeaders()
+            });
+            return res.data;
+        } else {
+            // Browser context (renderer)
+            const blob = new Blob([fileBuffer], { type: mimeType });
+            const fd = new FormData();
+            fd.append('file', blob, filename);
+            if (attachmentId) fd.append('attachment_id', String(attachmentId));
+            const res = await apiClient.post(`/attachments/upload/${company}`, fd, {
+                headers: { 'Content-Type': 'multipart/form-data' }
+            });
+            return res.data;
+        }
+    },
+
+    // Migrate local attachments to server
+    migrateAttachmentsToServer: async (attachments) => {
+        const res = await apiClient.post('/attachments/migrate-to-server', { attachments });
         return res.data;
     },
 
@@ -222,6 +336,28 @@ const service = {
 
     savePdfPath: async (company, devisNumber, year, filePath, createdBy) => {
         const res = await apiClient.post(`/pdf/${company}`, { devis_number: devisNumber, year, file_path: filePath, created_by: createdBy });
+        return res.data;
+    },
+
+    // Devis Data (full devis/facture tracking with products)
+    getDevisData: async (company, year) => {
+        const url = year ? `/devis-data/${company}?year=${year}` : `/devis-data/${company}`;
+        const res = await apiClient.get(url);
+        return res.data;
+    },
+
+    getDevisDataByNumber: async (company, number, year) => {
+        const res = await apiClient.get(`/devis-data/${company}/${number}/${year}`);
+        return res.data;
+    },
+
+    saveDevisData: async (company, data) => {
+        const res = await apiClient.post(`/devis-data/${company}`, data);
+        return res.data;
+    },
+
+    deleteDevisData: async (company, id) => {
+        const res = await apiClient.delete(`/devis-data/${company}/${id}`);
         return res.data;
     },
 
@@ -290,20 +426,27 @@ const service = {
     },
 
     // Validation & Permissions
-    getPendingInvoices: async (companyCode) => {
-        const res = await apiClient.get('/invoices/pending', {
-            params: { company_code: companyCode }
-        });
+    getPendingInvoices: async (companyCode, userId) => {
+        const params = { company_code: companyCode };
+        if (userId) {
+            params.user_id = userId;
+        }
+        const res = await apiClient.get('/invoices/pending', { params });
         return res.data;
     },
 
-    validateInvoice: async (id, status) => {
-        const res = await apiClient.put(`/invoices/${id}/validation`, { status });
+    validateInvoice: async (id, status, userEmail) => {
+        const res = await apiClient.put(`/invoices/${id}/validation`, { status, user_email: userEmail || '' });
         return res.data;
     },
 
     updateUserPermissions: async (id, can_auto_validate) => {
         const res = await apiClient.put(`/users/${id}/permissions`, { can_auto_validate });
+        return res.data;
+    },
+
+    deleteUser: async (id) => {
+        const res = await apiClient.delete(`/users/${id}`);
         return res.data;
     },
 
@@ -338,6 +481,32 @@ const service = {
         return res.data;
     },
 
+    // PDF Companies (Online company management)
+    getPdfCompanies: async () => {
+        const res = await apiClient.get('/pdf-companies');
+        return res.data;
+    },
+
+    getPdfCompany: async (code) => {
+        const res = await apiClient.get(`/pdf-companies/${code}`);
+        return res.data;
+    },
+
+    createPdfCompany: async (companyData) => {
+        const res = await apiClient.post('/pdf-companies', companyData);
+        return res.data;
+    },
+
+    updatePdfCompany: async (code, companyData) => {
+        const res = await apiClient.put(`/pdf-companies/${code}`, companyData);
+        return res.data;
+    },
+
+    deletePdfCompany: async (code) => {
+        const res = await apiClient.delete(`/pdf-companies/${code}`);
+        return res.data;
+    },
+
     // Company PDF Settings
     getPdfSettings: async (company) => {
         const res = await apiClient.get(`/pdf-settings/${company}`);
@@ -350,7 +519,21 @@ const service = {
             product_names: productNames
         });
         return res.data;
+    },
+
+    getCompanyPdfText: async (companyCode) => {
+        const res = await apiClient.get(`/company-pdf-text/${companyCode}`);
+        return res.data;
+    },
+
+    saveCompanyPdfText: async (companyCode, data) => {
+        const res = await apiClient.put(`/company-pdf-text/${companyCode}`, data);
+        return res.data;
     }
 };
+
+// Single source of truth for the API base URL
+service.baseUrl = API_URL;
+service.getBaseUrl = () => API_URL;
 
 module.exports = service;

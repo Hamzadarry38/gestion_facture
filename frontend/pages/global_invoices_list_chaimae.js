@@ -171,11 +171,11 @@ async function loadGlobalInvoices() {
                 const numCompare = numA - numB;
                 if (numCompare !== 0) return numCompare;
                 // Secondary sort by date if numbers are equal
-                return new Date(a.document_date) - new Date(b.document_date);
+                return (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
             });
 
             // Populate year filter
-            const years = [...new Set(allGlobalInvoices.map(inv => new Date(inv.document_date).getFullYear()))].sort((a, b) => b - a);
+            const years = [...new Set(allGlobalInvoices.map(inv => (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear()))].sort((a, b) => b - a);
             const yearFilter = document.getElementById('filterYearGlobalInvoices');
             yearFilter.innerHTML = '<option value="">Toutes les années</option>' +
                 years.map(year => `<option value="${year}">${year}</option>`).join('');
@@ -206,7 +206,7 @@ window.filterGlobalInvoices = function () {
     const searchText = document.getElementById('searchGlobalInvoices').value.toLowerCase();
 
     filteredGlobalInvoices = allGlobalInvoices.filter(invoice => {
-        const invoiceDate = new Date(invoice.document_date);
+        const invoiceDate = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date);
         const invoiceYear = invoiceDate.getFullYear().toString();
         const invoiceMonth = (invoiceDate.getMonth() + 1).toString();
 
@@ -245,7 +245,7 @@ window.filterGlobalInvoices = function () {
         const numCompare = numA - numB;
         if (numCompare !== 0) return numCompare;
         // Secondary sort by date if numbers are equal
-        return new Date(a.document_date) - new Date(b.document_date);
+        return (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
     });
 
     displayGlobalInvoices();
@@ -278,7 +278,7 @@ function displayGlobalInvoices() {
     console.log('🔘 [BUTTONS] Buttons rendered with onclick handlers');
 
     tbody.innerHTML = filteredGlobalInvoices.map((invoice, index) => {
-        const date = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const date = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         console.log(`📋 [INVOICE ${index + 1}] Rendering invoice #${invoice.id}`);
         console.log('📊 Global Invoice:', {
@@ -292,9 +292,12 @@ function displayGlobalInvoices() {
         // Calculate total dynamically from bons
         let calculatedTotalTTC = 0;
         if (invoice.bons && invoice.bons.length > 0) {
+            let sumHT = 0;
             invoice.bons.forEach(bon => {
-                calculatedTotalTTC += parseFloat(bon.total_ttc) || 0;
+                sumHT += parseFloat(bon.total_ht) || 0;
             });
+            const tvaRate = parseFloat(invoice.tva_rate) || 20;
+            calculatedTotalTTC = Math.round((sumHT + sumHT * tvaRate / 100) * 100) / 100;
         } else {
             // Fallback to stored value if no bons data
             calculatedTotalTTC = parseFloat(invoice.total_ttc) || 0;
@@ -405,7 +408,7 @@ window.viewGlobalInvoice = async function (id) {
                         const numCompare = numA - numB;
                         if (numCompare !== 0) return numCompare;
                         // Secondary sort by date if numbers are equal
-                        return new Date(a.document_date) - new Date(b.document_date);
+                        return (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
                     });
                 } else if (sortOrder === 'numero_desc') {
                     // Sort by document number descending (largest to smallest)
@@ -420,14 +423,14 @@ window.viewGlobalInvoice = async function (id) {
                         const numCompare = numB - numA;
                         if (numCompare !== 0) return numCompare;
                         // Secondary sort by date if numbers are equal
-                        return new Date(b.document_date) - new Date(a.document_date);
+                        return (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date);
                     });
                 } else if (sortOrder === 'oldest') {
                     // Sort from oldest to newest (ascending by date)
-                    sortedBons.sort((a, b) => new Date(a.document_date) - new Date(b.document_date));
+                    sortedBons.sort((a, b) => (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date));
                 } else if (sortOrder === 'newest') {
                     // Sort from newest to oldest (descending by date)
-                    sortedBons.sort((a, b) => new Date(b.document_date) - new Date(a.document_date));
+                    sortedBons.sort((a, b) => (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date));
                 }
                 // If sortOrder is null, keep original order
 
@@ -455,16 +458,25 @@ function showGlobalInvoiceDetailsModal(invoice) {
     modal.className = 'modal-overlay';
     modal.style.cssText = 'position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 10000;';
 
-    const bonsHtml = invoice.bon_livraisons && invoice.bon_livraisons.length > 0
-        ? invoice.bon_livraisons.map(bon => `
+    const bonsData = invoice.bons && invoice.bons.length > 0 ? invoice.bons : [];
+    const bonsHtml = bonsData.length > 0
+        ? bonsData.map(bon => `
             <tr style="border-bottom: 1px solid #3e3e42;">
-                <td style="padding: 0.75rem; color: #2196f3;">${bon.document_numero || '-'}</td>
+                <td style="padding: 0.75rem; color: #2196f3;">${bon.document_numero_bl || bon.document_numero || '-'}</td>
                 <td style="padding: 0.75rem; color: #cccccc;">${bon.document_numero_commande || '-'}</td>
-                <td style="padding: 0.75rem; color: #cccccc;">${new Date(bon.document_date).toLocaleDateString('fr-FR')}</td>
-                <td style="padding: 0.75rem; color: #4caf50;">${formatNumberGlobalList(bon.total_ttc || 0)} DH</td>
+                <td style="padding: 0.75rem; color: #cccccc;">${bon.document_date ? (window.safeParseDate||function(d){return new Date(d)})(bon.document_date).toLocaleDateString('fr-FR') : '-'}</td>
+                <td style="padding: 0.75rem; color: #4caf50;">${formatNumberGlobalList(parseFloat(bon.total_ht) || 0)} DH</td>
             </tr>
         `).join('')
         : '<tr><td colspan="4" style="padding: 1rem; text-align: center; color: #999;">Aucun bon de livraison</td></tr>';
+
+    // Calculate totals from actual bons data
+    let calcTotalHT = 0;
+    bonsData.forEach(bon => { calcTotalHT += parseFloat(bon.total_ht) || 0; });
+    const calcTvaRate = parseFloat(invoice.tva_rate) || 20;
+    const calcMontantTVA = Math.round(calcTotalHT * (calcTvaRate / 100) * 100) / 100;
+    const calcTotalTTC = Math.round((calcTotalHT + calcMontantTVA) * 100) / 100;
+    calcTotalHT = Math.round(calcTotalHT * 100) / 100;
 
     modal.innerHTML = `
         <div style="background: #2d2d30; border-radius: 12px; padding: 2rem; max-width: 800px; width: 90%; max-height: 90vh; overflow-y: auto;">
@@ -489,7 +501,7 @@ function showGlobalInvoiceDetailsModal(invoice) {
                     </div>
                     <div>
                         <p style="color: #999; margin: 0 0 0.25rem 0; font-size: 0.85rem;">Date</p>
-                        <p style="color: #cccccc; margin: 0;">${new Date(invoice.document_date).toLocaleDateString('fr-FR')}</p>
+                        <p style="color: #cccccc; margin: 0;">${(window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR')}</p>
                     </div>
                     <div>
                         <p style="color: #999; margin: 0 0 0.25rem 0; font-size: 0.85rem;">Client</p>
@@ -522,15 +534,15 @@ function showGlobalInvoiceDetailsModal(invoice) {
             <div style="background: #1e1e1e; border-radius: 8px; padding: 1.5rem;">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
                     <span style="color: #999;">Total HT:</span>
-                    <span style="color: #cccccc; font-weight: 600;">${formatNumberGlobalList(invoice.total_ht || 0)} DH</span>
+                    <span style="color: #cccccc; font-weight: 600;">${formatNumberGlobalList(calcTotalHT)} DH</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
-                    <span style="color: #999;">TVA (${invoice.tva_rate}%):</span>
-                    <span style="color: #cccccc; font-weight: 600;">${formatNumberGlobalList(invoice.montant_tva || 0)} DH</span>
+                    <span style="color: #999;">TVA (${calcTvaRate}%):</span>
+                    <span style="color: #cccccc; font-weight: 600;">${formatNumberGlobalList(calcMontantTVA)} DH</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; padding-top: 0.5rem; border-top: 2px solid #3e3e42;">
                     <span style="color: #fff; font-weight: 600;">Total TTC:</span>
-                    <span style="color: #4caf50; font-weight: 600; font-size: 1.25rem;">${formatNumberGlobalList(invoice.total_ttc || 0)} DH</span>
+                    <span style="color: #4caf50; font-weight: 600; font-size: 1.25rem;">${formatNumberGlobalList(calcTotalTTC)} DH</span>
                 </div>
             </div>
             
@@ -633,7 +645,7 @@ window.addBonAutomatic = async function (globalInvoiceId) {
                             <strong style="color: #2196f3;">${bon.document_numero}</strong>
                         </div>
                         <div>
-                            ${new Date(bon.document_date).toLocaleDateString('fr-FR')}
+                            ${(window.safeParseDate||function(d){return new Date(d)})(bon.document_date).toLocaleDateString('fr-FR')}
                         </div>
                         <div style="text-align: right;">
                             <strong style="color: #4caf50;">${formatNumberGlobalList(bon.total_ttc)} DH</strong>
@@ -750,7 +762,8 @@ window.deleteGlobalInvoice = async function (id) {
                         });
                     }
 
-                    const tvaRate = bonDetails.data.tva_rate || 20;
+                    const tvaRateValue = parseFloat(bonDetails.data.tva_rate);
+                    const tvaRate = isNaN(tvaRateValue) ? 20 : tvaRateValue;
                     const montantTVA = totalHT * (tvaRate / 100);
                     const totalTTC = totalHT + montantTVA;
 
@@ -875,10 +888,13 @@ window.downloadGlobalInvoicePDF = async function (invoiceId, sortOrder = null) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('CHAIMAE');
+
         // Colors
         const blueColor = [52, 103, 138]; // #34678A - Dark blue from image
 
-        const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         // Function to add header
         const addHeader = () => {
@@ -901,17 +917,17 @@ window.downloadGlobalInvoicePDF = async function (invoiceId, sortOrder = null) {
             }
 
             // Company Header
-            doc.setFontSize(16);
+            doc.setFontSize(18);
             doc.setTextColor(...blueColor);
             doc.setFont(undefined, 'bold');
-            doc.text('CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 18, { align: 'center' });
+            doc.text(pdfText.company_name || 'CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
 
-            doc.setFontSize(8);
+            doc.setFontSize(10);
             doc.setFont(undefined, 'normal');
             doc.setTextColor(0, 0, 0);
-            doc.text('Patente N° 52003366 - NIF : 40190505', 105, 25, { align: 'center' });
-            doc.text('RC N° : 10487 - CNSS : 8721591', 105, 30, { align: 'center' });
-            doc.text('ICE : 001544861000014', 105, 35, { align: 'center' });
+            doc.text(pdfText.header_line1 || 'Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
+            doc.text(pdfText.header_line2 || 'RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
+            doc.text(pdfText.header_line3 || 'ICE : 001544861000014', 105, 37, { align: 'center' });
 
             // Client Info
             doc.setFontSize(11);
@@ -942,10 +958,10 @@ window.downloadGlobalInvoicePDF = async function (invoiceId, sortOrder = null) {
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(7);
             doc.setFont(undefined, 'normal');
-            doc.text('RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANQ', 15, 275);
-            doc.text('Email: errbahiabderrahim@gmail.com', 15, 279);
-            doc.text('ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
-            doc.text('Tel: +212 661 307 323', 15, 287);
+            doc.text(pdfText.footer_line1 || 'RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANK', 15, 275);
+            doc.text(pdfText.footer_line2 || 'Email: errbahiabderrahim@gmail.com', 15, 279);
+            doc.text(pdfText.footer_line3 || 'ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
+            doc.text(pdfText.footer_line4 || 'Tel: +212 661 307 323', 15, 287);
 
             // Page numbering
             if (pageNum && totalPages) {
@@ -1000,7 +1016,7 @@ window.downloadGlobalInvoicePDF = async function (invoiceId, sortOrder = null) {
                     const numCompare = numA - numB;
                     if (numCompare !== 0) return numCompare;
                     // Secondary sort by date if numbers are equal
-                    return new Date(a.document_date) - new Date(b.document_date);
+                    return (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
                 });
             } else if (sortOrder === 'numero_desc') {
                 // Sort by document number descending (largest to smallest)
@@ -1015,14 +1031,14 @@ window.downloadGlobalInvoicePDF = async function (invoiceId, sortOrder = null) {
                     const numCompare = numB - numA;
                     if (numCompare !== 0) return numCompare;
                     // Secondary sort by date if numbers are equal
-                    return new Date(b.document_date) - new Date(a.document_date);
+                    return (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date);
                 });
             } else if (sortOrder === 'oldest') {
                 // Sort from oldest to newest (ascending by date)
-                sortedBons.sort((a, b) => new Date(a.document_date) - new Date(b.document_date));
+                sortedBons.sort((a, b) => (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date));
             } else if (sortOrder === 'newest') {
                 // Sort from newest to oldest (descending by date)
-                sortedBons.sort((a, b) => new Date(b.document_date) - new Date(a.document_date));
+                sortedBons.sort((a, b) => (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date));
             }
             // If sortOrder is null, keep original order
 
@@ -1067,7 +1083,7 @@ window.downloadGlobalInvoicePDF = async function (invoiceId, sortOrder = null) {
 
                 doc.text(bon.document_numero_bl || bon.document_numero || '-', 20, currentY + 3);
                 doc.text(bon.document_numero_commande || '-', 70, currentY + 3);
-                doc.text(new Date(bon.document_date).toLocaleDateString('fr-FR'), 120, currentY + 3);
+                doc.text((window.safeParseDate||function(d){return new Date(d)})(bon.document_date).toLocaleDateString('fr-FR'), 120, currentY + 3);
                 doc.text(`${formatNumber(bonHT)} DH`, 180, currentY + 3, { align: 'right' });
 
                 currentY += 8;
@@ -1125,7 +1141,13 @@ window.downloadGlobalInvoicePDF = async function (invoiceId, sortOrder = null) {
         console.log('🔍 [GLOBAL INVOICE PDF] Amount in words:', amountInWords);
         console.log('📝 [GLOBAL INVOICE PDF] Text to display: La Présente Facture Globale est Arrêtée à la somme de : ' + amountInWords);
 
-        doc.text(`La Présente Facture Globale est Arrêtée à la somme de : ${amountInWords}`, 15, currentY, { maxWidth: 180 });
+        const amountText = `La Présente Facture Globale est Arrêtée à la somme de : ${amountInWords}`;
+        const amountLines = doc.splitTextToSize(amountText, 180);
+        
+        amountLines.forEach(line => {
+            doc.text(line, 15, currentY);
+            currentY += 4.5;
+        });
 
         // Add page numbering to all pages
         pages.push(pageCount);

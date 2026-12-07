@@ -1,4 +1,12 @@
 // Edit Invoice Page - Multi Company
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatEditMulti(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 function EditInvoiceMultiPage() {
     return `
         <div class="desktop-app">
@@ -40,7 +48,7 @@ function EditInvoiceMultiPage() {
                             <h2>📦 Informations du client</h2>
                         </div>
                         <div class="section-body">
-                            <div class="form-row">
+                            <div class="form-row" style="grid-template-columns: 2fr 1fr 1fr;">
                                 <div class="form-field" style="position: relative;">
                                     <label>Nom du client <span class="required">*</span></label>
                                     <input type="text" id="editClientNomMulti" placeholder="Rechercher ou saisir un client" 
@@ -51,6 +59,10 @@ function EditInvoiceMultiPage() {
                                 <div class="form-field">
                                     <label>N° ICE</label>
                                     <input type="text" id="editClientICEMulti" placeholder="Numéro ICE (optionnel)">
+                                </div>
+                                <div class="form-field">
+                                    <label>IF</label>
+                                    <input type="text" id="editClientIFMulti" placeholder="Identifiant Fiscal (chiffres uniquement)" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                                 </div>
                             </div>
                         </div>
@@ -95,11 +107,16 @@ function EditInvoiceMultiPage() {
 
                     <!-- Section 3: Products -->
                     <div class="invoice-section">
-                        <div class="section-header">
+                        <div class="section-header" style="display: flex; justify-content: space-between; align-items: center;">
                             <h2>📊 Produits et services</h2>
-                            <button type="button" class="add-product-btn" onclick="addProductRowEditMulti()">
-                                <span>+ Ajouter un produit</span>
-                            </button>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <button type="button" id="toggleDragMulti" onclick="toggleDragModeMulti()" title="Activer/Désactiver le glisser-déposer" style="background:#3e3e42; border:1px solid #555; color:#aaa; border-radius:6px; cursor:pointer; padding:0.4rem 0.8rem; font-size:0.85rem; display:flex; align-items:center; gap:0.4rem;">
+                                    <span>⋮⋮</span><span id="toggleDragLabelMulti">Réorganiser: OFF</span>
+                                </button>
+                                <button type="button" class="add-product-btn" onclick="addProductRowEditMulti()">
+                                    <span>+ Ajouter un produit</span>
+                                </button>
+                            </div>
                         </div>
                         <div class="section-body">
                             <div class="products-table-container">
@@ -160,6 +177,19 @@ function EditInvoiceMultiPage() {
                                     Ces notes seront affichées dans le PDF sous le texte de clôture de la facture.
                                 </small>
                             </div>
+
+                            <!-- Private Notes (Admin Only) -->
+                            <div id="editAdminFieldsMulti" style="display: none; margin-top: 1.5rem;">
+                                <div class="form-field">
+                                    <label style="color: #ff9800;">🔒 Notes privées (usage interne uniquement)</label>
+                                    <textarea id="editInvoicePrivateNotesMulti" rows="3" 
+                                              placeholder="Notes internes pour identifier ou classer cette facture (ne s'affichent PAS dans le PDF)..."
+                                              style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 2px solid #ff9800; border-radius: 8px; color: #fff; font-size: 0.95rem; resize: vertical; font-family: inherit;"></textarea>
+                                    <small style="color: #ff9800; font-size: 0.85rem; display: block; margin-top: 0.5rem;">
+                                        ⚠️ Ces notes sont privées et ne seront JAMAIS affichées dans le PDF généré.
+                                    </small>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -191,6 +221,7 @@ let filteredClientsEditMulti = [];
 let currentDocumentTypeMulti = null;
 let currentNumeroOrderMulti = null; // Store original N° Order
 // Drag and drop state
+let dragModeEditMulti = false;
 let draggedRowMulti = null;
 let draggedIndexMulti = null;
 
@@ -212,11 +243,12 @@ async function loadInvoiceDataMulti(invoiceId) {
         // Fill client info
         document.getElementById('editClientNomMulti').value = invoice.client_nom;
         document.getElementById('editClientICEMulti').value = invoice.client_ice;
+        document.getElementById('editClientIFMulti').value = invoice.client_if || '';
 
         // Fill document info
         const docTypeDisplay = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
         document.getElementById('editDocumentTypeMulti').value = docTypeDisplay;
-        document.getElementById('editDocumentDateMulti').value = invoice.document_date ? invoice.document_date.split('T')[0] : '';
+        document.getElementById('editDocumentDateMulti').value = window.safeDateString ? window.safeDateString(invoice.document_date) : (invoice.document_date ? invoice.document_date.split('T')[0] : '');
 
         // Update convert button text
         const convertBtnText = invoice.document_type === 'facture' ? 'Convertir en Devis' : 'Convertir en Facture';
@@ -262,6 +294,32 @@ async function loadInvoiceDataMulti(invoiceId) {
             if (noteTextarea) {
                 noteTextarea.value = noteResult.data;
             }
+        }
+
+        // Show admin fields and load private notes if user is admin
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        console.log('🔍 [EDIT MULTI] Current user:', currentUser);
+        console.log('🔍 [EDIT MULTI] User email:', currentUser.email);
+        console.log('🔍 [EDIT MULTI] can_auto_validate:', currentUser.can_auto_validate);
+        
+        const isSuperUser = (currentUser.email === 'redouanerrebbahi99@gmail.com' || currentUser.can_auto_validate === true);
+        console.log('🔍 [EDIT MULTI] Is super user?', isSuperUser);
+        
+        if (isSuperUser) {
+            const adminFields = document.getElementById('editAdminFieldsMulti');
+            console.log('🔍 [EDIT MULTI] Admin fields element:', adminFields);
+            if (adminFields) {
+                adminFields.style.display = 'block';
+                console.log('✅ [EDIT MULTI] Admin fields shown');
+            }
+            
+            // Load private notes
+            const privateNotesTextarea = document.getElementById('editInvoicePrivateNotesMulti');
+            if (privateNotesTextarea && invoice.private_notes) {
+                privateNotesTextarea.value = invoice.private_notes;
+            }
+        } else {
+            console.log('❌ [EDIT MULTI] User is not admin - private notes hidden');
         }
 
     } catch (error) {
@@ -366,11 +424,10 @@ window.addProductRowEditMulti = function (productData = null) {
 
     const row = document.createElement('tr');
     row.id = rowId;
-    row.setAttribute('draggable', 'true');
-    row.style.cursor = 'grab';
+    row.setAttribute('draggable', 'false');
 
     row.innerHTML = `
-        <td style="cursor: grab; user-select: none; width: 20px; padding: 0.5rem 0.25rem; text-align: center; color: #666; font-size: 16px;" class="drag-handle">
+        <td style="cursor: default; user-select: none; width: 20px; padding: 0.5rem 0.25rem; text-align: center; color: #444; font-size: 16px;" class="drag-handle" title="Activer Réorganiser pour glisser">
             ⋮⋮
         </td>
         <td style="width: 50%;">
@@ -382,12 +439,12 @@ window.addProductRowEditMulti = function (productData = null) {
                    onkeydown="handleArrowNavigationEditMulti(event, '${rowId}', 2)">
         </td>
         <td>
-            <input type="number" class="product-price" step="0.01" placeholder="0.00" value="${productData ? productData.prix_unitaire_ht : ''}"
+            <input type="number" class="product-price" step="any" placeholder="0.00" value="${productData ? smartFormatEditMulti(parseFloat(productData.prix_unitaire_ht)) : ''}"
                    onchange="calculateRowTotalEditMulti('${rowId}')" onblur="calculateRowTotalEditMulti('${rowId}')"
                    onkeydown="handleArrowNavigationEditMulti(event, '${rowId}', 3)">
         </td>
         <td>
-            <span class="product-total">${productData ? (productData.total_ht || 0).toFixed(2) : '0.00'} DH</span>
+            <span class="product-total">${productData ? smartFormatEditMulti(parseFloat(productData.total_ht) || 0) : '0'} DH</span>
         </td>
         <td>
             <button type="button" class="btn-delete" onclick="deleteProductRowEditMulti('${rowId}')">
@@ -399,29 +456,24 @@ window.addProductRowEditMulti = function (productData = null) {
         </td>
     `;
 
-    // Add drag event listeners - only on drag handle
-    const dragHandle = row.querySelector('.drag-handle');
-    dragHandle.addEventListener('mousedown', (e) => {
-        row.setAttribute('draggable', 'true');
-    });
-
     row.addEventListener('dragstart', handleDragStartMulti);
     row.addEventListener('dragover', handleDragOverMulti);
     row.addEventListener('drop', handleDropMulti);
     row.addEventListener('dragend', handleDragEndMulti);
 
-    // Prevent dragging when clicking on inputs
     const inputs = row.querySelectorAll('input, textarea');
     inputs.forEach(input => {
-        input.addEventListener('mousedown', (e) => {
-            row.setAttribute('draggable', 'false');
-        });
-        input.addEventListener('blur', () => {
-            row.setAttribute('draggable', 'true');
-        });
+        input.addEventListener('mousedown', () => row.setAttribute('draggable', 'false'));
+        input.addEventListener('blur', () => { if (dragModeEditMulti) row.setAttribute('draggable', 'true'); });
     });
 
     tbody.appendChild(row);
+
+    if (dragModeEditMulti) {
+        row.setAttribute('draggable', 'true');
+        row.querySelector('.drag-handle').style.cursor = 'grab';
+        row.querySelector('.drag-handle').style.color = '#888';
+    }
 
     if (productData) {
         calculateRowTotalEditMulti(rowId);
@@ -445,7 +497,7 @@ window.calculateRowTotalEditMulti = function (rowId) {
     let qty = parseFloat(quantity) || 0;
     const total = qty * price;
 
-    row.querySelector('.product-total').textContent = total.toFixed(2) + ' DH';
+    row.querySelector('.product-total').textContent = smartFormatEditMulti(total) + ' DH';
     calculateTotalsEditMulti();
 }
 
@@ -455,72 +507,67 @@ window.deleteProductRowEditMulti = function (rowId) {
     calculateTotalsEditMulti();
 }
 
+// Drag mode toggle
+window.toggleDragModeMulti = function () {
+    dragModeEditMulti = !dragModeEditMulti;
+    const btn = document.getElementById('toggleDragMulti');
+    const label = document.getElementById('toggleDragLabelMulti');
+    const tbody = document.getElementById('editProductsTableBodyMulti');
+    Array.from(tbody.querySelectorAll('tr')).forEach(row => {
+        row.setAttribute('draggable', dragModeEditMulti ? 'true' : 'false');
+        const handle = row.querySelector('.drag-handle');
+        if (handle) {
+            handle.style.cursor = dragModeEditMulti ? 'grab' : 'default';
+            handle.style.color = dragModeEditMulti ? '#888' : '#444';
+        }
+    });
+    if (dragModeEditMulti) {
+        btn.style.background = '#2196f3'; btn.style.color = '#fff'; btn.style.borderColor = '#2196f3';
+        label.textContent = 'Réorganiser: ON';
+    } else {
+        btn.style.background = '#3e3e42'; btn.style.color = '#aaa'; btn.style.borderColor = '#555';
+        label.textContent = 'Réorganiser: OFF';
+    }
+}
+
 // Drag and drop handlers
 function handleDragStartMulti(e) {
-    draggedRowMulti = e.target;
-    const tbody = document.getElementById('editProductsTableBodyMulti');
-    const rows = Array.from(tbody.querySelectorAll('tr'));
+    if (!dragModeEditMulti) return;
+    draggedRowMulti = e.currentTarget;
+    const rows = Array.from(document.getElementById('editProductsTableBodyMulti').querySelectorAll('tr'));
     draggedIndexMulti = rows.indexOf(draggedRowMulti);
-
-    e.target.style.opacity = '0.5';
-    e.target.style.cursor = 'grabbing';
+    e.currentTarget.style.opacity = '0.5';
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/html', e.target.innerHTML);
+    e.dataTransfer.setData('text/plain', draggedIndexMulti);
 }
 
 function handleDragOverMulti(e) {
+    if (!dragModeEditMulti) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-
     const targetRow = e.target.closest('tr');
-    if (targetRow && targetRow !== draggedRowMulti) {
-        targetRow.style.borderTop = '2px solid #2196f3'; // Blue for Multi
-    }
+    if (targetRow && targetRow !== draggedRowMulti) targetRow.style.borderTop = '2px solid #2196f3';
 }
 
 function handleDropMulti(e) {
-    e.preventDefault();
-    e.stopPropagation();
-
+    if (!dragModeEditMulti) return;
+    e.preventDefault(); e.stopPropagation();
     const targetRow = e.target.closest('tr');
-    if (!targetRow || targetRow === draggedRowMulti) {
-        return;
-    }
-
+    if (!targetRow || targetRow === draggedRowMulti) return;
     targetRow.style.borderTop = '';
-
     const tbody = document.getElementById('editProductsTableBodyMulti');
     const rows = Array.from(tbody.querySelectorAll('tr'));
     const dropIndex = rows.indexOf(targetRow);
-
-    if (draggedIndexMulti === null || draggedIndexMulti === dropIndex) {
-        return;
-    }
-
-    // Reorder the rows
-    if (draggedIndexMulti < dropIndex) {
-        tbody.insertBefore(draggedRowMulti, targetRow.nextSibling);
-    } else {
-        tbody.insertBefore(draggedRowMulti, targetRow);
-    }
-
-    // Recalculate totals after reorder
+    if (draggedIndexMulti === null || draggedIndexMulti === dropIndex) return;
+    if (draggedIndexMulti < dropIndex) tbody.insertBefore(draggedRowMulti, targetRow.nextSibling);
+    else tbody.insertBefore(draggedRowMulti, targetRow);
     calculateTotalsEditMulti();
 }
 
 function handleDragEndMulti(e) {
-    e.target.style.opacity = '1';
-    e.target.style.cursor = 'grab';
-
-    // Remove all border highlights
-    const tbody = document.getElementById('editProductsTableBodyMulti');
-    const rows = Array.from(tbody.querySelectorAll('tr'));
-    rows.forEach(row => {
-        row.style.borderTop = '';
-    });
-
-    draggedRowMulti = null;
-    draggedIndexMulti = null;
+    e.currentTarget.style.opacity = '1';
+    Array.from(document.getElementById('editProductsTableBodyMulti').querySelectorAll('tr')).forEach(r => r.style.borderTop = '');
+    draggedRowMulti = null; draggedIndexMulti = null;
 }
 
 // Calculate totals
@@ -566,8 +613,8 @@ window.searchClientsEditMulti = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClientsEditMulti = allClientsEditMulti.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
     displayClientsListEditMulti();
@@ -585,7 +632,7 @@ function displayClientsListEditMulti() {
 
     dropdown.innerHTML = filteredClientsEditMulti.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClientEditMulti('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClientEditMulti('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -617,9 +664,10 @@ window.hideClientsListEditMulti = function () {
     }, 200);
 }
 
-window.selectClientEditMulti = function (nom, ice) {
+window.selectClientEditMulti = function (nom, ice, clientIf) {
     document.getElementById('editClientNomMulti').value = nom;
     document.getElementById('editClientICEMulti').value = ice;
+    document.getElementById('editClientIFMulti').value = clientIf || '';
     const dropdown = document.getElementById('clientsDropdownEditMulti');
     if (dropdown) dropdown.style.display = 'none';
 }
@@ -701,7 +749,8 @@ async function handleEditInvoiceSubmitMulti(e) {
             company_code: 'MULTI',
             client: {
                 nom: document.getElementById('editClientNomMulti').value,
-                ICE: document.getElementById('editClientICEMulti').value
+                ICE: document.getElementById('editClientICEMulti').value,
+                IF: document.getElementById('editClientIFMulti')?.value || ''
             },
             document: {
                 type: currentDocumentTypeMulti,
@@ -709,9 +758,10 @@ async function handleEditInvoiceSubmitMulti(e) {
                 // ✅ Add user tracking
                 updated_by_user_id: currentUser?.id || null,
                 updated_by_user_name: currentUser?.name || null,
-                updated_by_user_email: currentUser?.email || null,
-                // ✅ Always reset to pending on edit so it appears in "Modified" filter
-                validation_status: 'pending'
+                updated_by_user_email: currentUser?.email || null
+                // ✅ Don't set validation_status to 'pending' for Admin edits
+                // Regular users will have it set to 'pending' by backend logic
+                // Admin edits will keep current validation_status (handled by backend)
             },
             products: [],
             totals: {
@@ -721,6 +771,15 @@ async function handleEditInvoiceSubmitMulti(e) {
                 total_ttc: parseFloat(document.getElementById('editTotalTTCMulti').textContent.replace(/\s/g, '').replace('DH', '').replace(',', '.')) || 0
             }
         };
+
+        // Add private notes if admin
+        const isSuperUser = (currentUser.email === 'redouanerrebbahi99@gmail.com' || currentUser.can_auto_validate === true);
+        if (isSuperUser) {
+            const privateNotesTextarea = document.getElementById('editInvoicePrivateNotesMulti');
+            if (privateNotesTextarea) {
+                formData.private_notes = privateNotesTextarea.value.trim();
+            }
+        }
 
         // Set document number in correct field based on type
         if (currentDocumentTypeMulti === 'facture') {
@@ -732,8 +791,9 @@ async function handleEditInvoiceSubmitMulti(e) {
         }
 
         const numeroOrder = document.getElementById('editDocumentNumeroOrderMulti');
-        if (numeroOrder && numeroOrder.value) {
-            formData.document.numero_Order = numeroOrder.value;
+        const numeroOrderTrimmed = numeroOrder?.value?.trim();
+        if (numeroOrderTrimmed) {
+            formData.document.numero_Order = numeroOrderTrimmed;
         } else {
             formData.document.numero_Order = null;
         }
@@ -1088,11 +1148,11 @@ window.showConvertDocumentTypeModal = async function () {
 
             if (newType === 'facture' && newNumeroOrder) {
                 const searchOrder = newNumeroOrder.toLowerCase().trim();
-                const duplicateOrder = invoices.find(inv =>
-                    inv.document_type === 'facture' &&
-                    inv.document_numero_Order &&
-                    inv.document_numero_Order.toLowerCase().trim() === searchOrder
-                );
+                const duplicateOrder = invoices.find(inv => {
+                    if (inv.document_type !== 'facture') return false;
+                    const existingOrder = (inv.document_numero_Order || inv.document_numero_order || '').toLowerCase().trim();
+                    return existingOrder && existingOrder === searchOrder;
+                });
 
                 if (duplicateOrder) {
                     window.notify.error('Erreur', `Le N° Order "${newNumeroOrder}" existe déjà (Insensible à la casse)`, 5000);
@@ -1113,7 +1173,7 @@ window.showConvertDocumentTypeModal = async function () {
             },
             document: {
                 type: newType,
-                date: newDate || invoice.document_date || new Date().toISOString().split('T')[0],
+                date: newDate || invoice.document_date || (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]),
                 numero: newType === 'facture' ? newNumero : null,
                 numero_devis: newType === 'devis' ? newNumero : (currentType === 'devis' ? currentNumero : null),
                 numero_Order: newType === 'facture' ? newNumeroOrder : null,
@@ -1174,6 +1234,10 @@ window.showConvertDocumentTypeModal = async function () {
         // Create new invoice
         const createResult = await window.electron.dbMulti.createInvoice(newInvoiceData);
 
+        // Remove loading overlay
+        const loadingOverlay = document.getElementById('global-loading-overlay-multi-convert');
+        if (loadingOverlay) loadingOverlay.remove();
+
         if (createResult.success) {
             window.notify.success(
                 'Succès',
@@ -1190,6 +1254,10 @@ window.showConvertDocumentTypeModal = async function () {
         }
 
     } catch (error) {
+        // Remove loading overlay on error too
+        const loadingOverlay = document.getElementById('global-loading-overlay-multi-convert');
+        if (loadingOverlay) loadingOverlay.remove();
+
         console.error('[MULTI] Error converting invoice:', error);
         window.notify.error('Erreur', 'Erreur lors de la conversion: ' + error.message, 5000);
     }

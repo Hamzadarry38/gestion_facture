@@ -44,16 +44,19 @@ async function registerDatabaseHandlers() {
     ipcMain.handle('db:invoices:create', async (event, invoiceData) => {
         try {
             if (!invoiceData.company_code) invoiceData.company_code = 'MRY';
-            return await apiClient.createInvoice(invoiceData);
+            console.log('📅 [IPC DATE DEBUG] Date being sent to API:', invoiceData.document?.date, '| Type:', typeof invoiceData.document?.date);
+            const result = await apiClient.createInvoice(invoiceData);
+            console.log('📅 [IPC DATE DEBUG] Date received from API:', result?.data?.document_date, '| Full data:', JSON.stringify(result?.data));
+            return result;
         } catch (error) {
             console.error('❌ Error creating MRY invoice (API):', error);
             return { success: false, error: error.message };
         }
     });
 
-    ipcMain.handle('db:invoices:getById', async (event, id) => {
+    ipcMain.handle('db:invoices:getById', async (event, id, userEmail) => {
         try {
-            return await apiClient.getInvoiceById(id);
+            return await apiClient.getInvoiceById(id, userEmail);
         } catch (error) {
             console.error('❌ Error getting MRY invoice (API):', error);
             return { success: false, error: error.message };
@@ -80,11 +83,52 @@ async function registerDatabaseHandlers() {
         }
     });
 
+    // Partial Payments handlers for MRY
+    ipcMain.handle('db:invoices:getPayments', async (event, invoiceId) => {
+        try {
+            return await apiClient.getInvoicePayments(invoiceId);
+        } catch (error) {
+            console.error('[MRY] Error getting invoice payments (API):', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('db:invoices:addPayment', async (event, invoiceId, paymentData) => {
+        try {
+            return await apiClient.addInvoicePayment(invoiceId, paymentData);
+        } catch (error) {
+            console.error('[MRY] Error adding invoice payment (API):', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('db:invoices:deletePayment', async (event, invoiceId, paymentId) => {
+        try {
+            return await apiClient.deleteInvoicePayment(invoiceId, paymentId);
+        } catch (error) {
+            console.error('[MRY] Error deleting invoice payment (API):', error);
+            return { success: false, error: error.message };
+        }
+    });
+
     ipcMain.handle('db:invoices:delete', async (event, id) => {
         try {
             return await apiClient.deleteInvoice(id);
         } catch (error) {
             console.error('❌ Error deleting MRY invoice (API):', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    // Update invoice metadata (featured status & private notes)
+    ipcMain.handle('db:updateInvoiceMetadata', async (event, id, metadata) => {
+        console.log(`🔧 [MRY IPC] updateInvoiceMetadata called - ID: ${id}, metadata:`, JSON.stringify(metadata));
+        try {
+            const result = await apiClient.updateInvoiceMetadata(id, metadata);
+            console.log(`🔧 [MRY IPC] updateInvoiceMetadata result:`, JSON.stringify(result));
+            return result;
+        } catch (error) {
+            console.error('[MRY] Error updating invoice metadata:', error);
             return { success: false, error: error.message };
         }
     });
@@ -330,6 +374,52 @@ async function registerDatabaseHandlers() {
         } catch (error) {
             console.error('[MRY] Error getting audit logs (API):', error);
             return { success: false, error: error.message };
+        }
+    });
+
+    // --- PDF Companies (Online company management) ---
+    ipcMain.handle('db:pdfCompanies:getAll', async () => {
+        try {
+            return await apiClient.getPdfCompanies();
+        } catch (error) {
+            console.error('Error getting PDF companies:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('db:pdfCompanies:get', async (event, code) => {
+        try {
+            return await apiClient.getPdfCompany(code);
+        } catch (error) {
+            console.error('Error getting PDF company:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('db:pdfCompanies:create', async (event, companyData) => {
+        try {
+            return await apiClient.createPdfCompany(companyData);
+        } catch (error) {
+            console.error('Error creating PDF company:', error);
+            return { success: false, error: error.response?.data?.error || error.message };
+        }
+    });
+
+    ipcMain.handle('db:pdfCompanies:update', async (event, code, companyData) => {
+        try {
+            return await apiClient.updatePdfCompany(code, companyData);
+        } catch (error) {
+            console.error('Error updating PDF company:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('db:pdfCompanies:delete', async (event, code) => {
+        try {
+            return await apiClient.deletePdfCompany(code);
+        } catch (error) {
+            console.error('Error deleting PDF company:', error);
+            return { success: false, error: error.response?.data?.error || error.message };
         }
     });
 }

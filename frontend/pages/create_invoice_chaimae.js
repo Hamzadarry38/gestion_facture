@@ -1,4 +1,12 @@
 // Create Invoice Page - Chaimae Company
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatChaimae(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 function CreateInvoiceChaimaePage() {
     return `
         <style>
@@ -62,7 +70,7 @@ function CreateInvoiceChaimaePage() {
                             <h2>📦 Informations du client</h2>
                         </div>
                         <div class="section-body">
-                            <div class="form-row">
+                            <div class="form-row" style="grid-template-columns: 2fr 1fr 1fr;">
                                 <div class="form-field" style="position: relative;">
                                     <label>Nom du client <span class="required">*</span></label>
                                     <input type="text" id="clientNom" placeholder="Rechercher ou saisir un client" 
@@ -73,6 +81,10 @@ function CreateInvoiceChaimaePage() {
                                 <div class="form-field">
                                     <label>N° ICE</label>
                                     <input type="text" id="clientICE" placeholder="Numéro ICE (optionnel)">
+                                </div>
+                                <div class="form-field">
+                                    <label>IF</label>
+                                    <input type="text" id="clientIFChaimae" placeholder="Identifiant Fiscal (chiffres uniquement)" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                                 </div>
                             </div>
                         </div>
@@ -149,22 +161,28 @@ function CreateInvoiceChaimaePage() {
 
                     <!-- Section 4: Products -->
                     <div class="invoice-section">
-                        <div class="section-header">
+                        <div class="section-header" style="display: flex; justify-content: space-between; align-items: center;">
                             <h2>📊 Produits et services</h2>
-                            <button type="button" class="add-product-btn" onclick="addProductRowChaimae()">
-                                <span>+ Ajouter un produit</span>
-                            </button>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <button type="button" id="toggleDragCreateChaimae" onclick="toggleDragModeCreateChaimae()" title="Activer/Désactiver le glisser-déposer" style="background:#3e3e42; border:1px solid #555; color:#aaa; border-radius:6px; cursor:pointer; padding:0.4rem 0.8rem; font-size:0.85rem; display:flex; align-items:center; gap:0.4rem;">
+                                    <span>⋮⋮</span><span id="toggleDragLabelCreateChaimae">Réorganiser: OFF</span>
+                                </button>
+                                <button type="button" class="add-product-btn" onclick="addProductRowChaimae()">
+                                    <span>+ Ajouter un produit</span>
+                                </button>
+                            </div>
                         </div>
                         <div class="section-body">
                             <div class="products-table-container">
                                 <table class="products-table">
                                     <thead>
                                         <tr>
-                                            <th>Désignation</th>
-                                            <th>Quantité</th>
-                                            <th>Prix unitaire HT</th>
-                                            <th>Total HT</th>
-                                            <th>Actions</th>
+                                            <th style="width: 20px; padding: 0.5rem 0.25rem;"></th>
+                                            <th style="width: 50%;">Désignation</th>
+                                            <th style="width: 120px;">Quantité</th>
+                                            <th style="width: 140px;">Prix unitaire HT</th>
+                                            <th style="width: 120px;">Total HT</th>
+                                            <th style="width: 60px;">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="productsTableBodyChaimae">
@@ -198,14 +216,43 @@ function CreateInvoiceChaimaePage() {
                         </div>
                     </div>
 
-                    <!-- Section 6: Notes -->
+                    <!-- Section 6: Notes & Options -->
                     <div class="invoice-section">
                         <div class="section-header">
-                            <h2>📝 Notes</h2>
+                            <h2>📝 Notes & Options</h2>
                         </div>
                         <div class="section-body">
+                            <!-- Featured & Private Notes - Admin Only -->
+                            <div id="adminFieldsChaimae" style="display: none;">
+                                <!-- Featured Checkbox -->
+                                <div class="form-field" style="margin-bottom: 1.5rem;">
+                                    <label style="display: flex; align-items: center; cursor: pointer; user-select: none;">
+                                        <input type="checkbox" id="invoiceFeaturedChaimae" 
+                                               style="width: 20px; height: 20px; margin-right: 0.75rem; cursor: pointer; accent-color: #ffa726;">
+                                        <span style="font-size: 1rem; font-weight: 600;">
+                                            ⭐ Marquer comme facture importante/prioritaire
+                                        </span>
+                                    </label>
+                                    <small style="color: #999; font-size: 0.85rem; display: block; margin-top: 0.5rem; margin-left: 2rem;">
+                                        Les factures marquées peuvent être filtrées dans la liste des factures.
+                                    </small>
+                                </div>
+
+                                <!-- Private Notes -->
+                                <div class="form-field" style="margin-bottom: 1.5rem;">
+                                    <label>📋 Notes privées (usage interne uniquement)</label>
+                                    <textarea id="invoicePrivateNotesChaimae" rows="3" 
+                                              placeholder="Notes internes pour identifier ou classer cette facture (ne s'affichent PAS dans le PDF)..."
+                                              style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 2px solid #3e3e42; border-radius: 8px; color: #fff; font-size: 0.95rem; resize: vertical; font-family: inherit;"></textarea>
+                                    <small style="color: #ff9800; font-size: 0.85rem; display: block; margin-top: 0.5rem;">
+                                        ⚠️ Ces notes sont privées et ne seront JAMAIS affichées dans le PDF généré.
+                                    </small>
+                                </div>
+                            </div>
+
+                            <!-- Public Notes -->
                             <div class="form-field">
-                                <label>Notes supplémentaires (optionnel)</label>
+                                <label>📄 Notes pour le PDF (optionnel)</label>
                                 <textarea id="invoiceNotesChaimae" rows="4" 
                                           placeholder="Ajoutez des notes ou remarques concernant cette facture..."
                                           style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 2px solid #3e3e42; border-radius: 8px; color: #fff; font-size: 0.95rem; resize: vertical; font-family: inherit;"></textarea>
@@ -682,7 +729,20 @@ window.renderPrefixListChaimae = function () {
     const listContainer = document.getElementById('prefixListChaimae');
     if (!listContainer) return;
 
-    listContainer.innerHTML = window.bonLivraisonPrefixes.map((prefix, index) => `
+    // Add "Sans Prefix" option at the beginning
+    const sansPrefixOption = `
+        <div onclick="selectPrefixChaimae('')" 
+             style="margin: 0.35rem; padding: 0.75rem 1rem; cursor: pointer; border-radius: 8px; transition: all 0.3s; color: #fff; display: flex; justify-content: space-between; align-items: center; background: ${window.selectedPrefix === '' ? 'linear-gradient(90deg, #ff9800 0%, #f57c00 100%)' : 'rgba(255,255,255,0.05)'}; border: 2px solid ${window.selectedPrefix === '' ? '#ff9800' : 'transparent'}; box-shadow: ${window.selectedPrefix === '' ? '0 2px 8px rgba(255, 152, 0, 0.3)' : 'none'};"
+             onmouseover="if(window.selectedPrefix !== '') { this.style.background='rgba(255, 152, 0, 0.2)'; this.style.borderColor='#ff9800'; this.style.transform='translateX(5px)'; }" 
+             onmouseout="if(window.selectedPrefix !== '') { this.style.background='rgba(255,255,255,0.05)'; this.style.borderColor='transparent'; this.style.transform='translateX(0)'; }">
+            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                <span style="font-size: 1.2rem;">${window.selectedPrefix === '' ? '✓' : '🚫'}</span>
+                <span style="font-weight: ${window.selectedPrefix === '' ? '700' : '500'}; font-size: 1rem; letter-spacing: 1px;">Sans Prefix</span>
+            </div>
+        </div>
+    `;
+
+    const prefixOptions = window.bonLivraisonPrefixes.map((prefix, index) => `
         <div onclick="selectPrefixChaimae('${prefix}')" 
              style="margin: 0.35rem; padding: 0.75rem 1rem; cursor: pointer; border-radius: 8px; transition: all 0.3s; color: #fff; display: flex; justify-content: space-between; align-items: center; background: ${prefix === window.selectedPrefix ? 'linear-gradient(90deg, #667eea 0%, #764ba2 100%)' : 'rgba(255,255,255,0.05)'}; border: 2px solid ${prefix === window.selectedPrefix ? '#667eea' : 'transparent'}; box-shadow: ${prefix === window.selectedPrefix ? '0 2px 8px rgba(102, 126, 234, 0.3)' : 'none'};"
              onmouseover="if('${prefix}' !== window.selectedPrefix) { this.style.background='rgba(102, 126, 234, 0.2)'; this.style.borderColor='#667eea'; this.style.transform='translateX(5px)'; }" 
@@ -706,6 +766,8 @@ window.renderPrefixListChaimae = function () {
             ` : ''}
         </div>
     `).join('');
+
+    listContainer.innerHTML = sansPrefixOption + prefixOptions;
 }
 
 // Select prefix (Global)
@@ -718,21 +780,24 @@ window.selectPrefixChaimae = function (prefix) {
 
     if (prefixInput) {
         prefixInput.value = prefix;
-        console.log('✅ [PREFIX SELECT] Updated prefixInput to:', prefix);
+        console.log('✅ [PREFIX SELECT] Updated prefixInput to:', prefix === '' ? '(empty)' : prefix);
     } else {
         console.log('❌ [PREFIX SELECT] prefixInput not found');
     }
 
     if (prefixExample) {
-        prefixExample.textContent = prefix;
-        console.log('✅ [PREFIX SELECT] Updated prefixExample to:', prefix);
+        prefixExample.textContent = prefix === '' ? '' : prefix;
+        console.log('✅ [PREFIX SELECT] Updated prefixExample to:', prefix === '' ? '(aucun)' : prefix);
     }
 
     // Update highest number display based on selected prefix
     const highestDisplay = document.getElementById('createHighestNumberChaimae');
     const highestContainer = document.getElementById('createHighestNumberContainerChaimae');
     if (highestDisplay && highestContainer && window.createHighestByPrefix) {
-        if (window.createHighestByPrefix[prefix]) {
+        if (prefix === '') {
+            // For "Sans Prefix", hide the highest number display
+            highestContainer.style.display = 'none';
+        } else if (window.createHighestByPrefix[prefix]) {
             const currentYear = 2026;
             const pCurrent = window.createHighestByPrefix[prefix][currentYear];
             highestDisplay.textContent = pCurrent ? pCurrent.full : 'Aucun';
@@ -838,7 +903,20 @@ window.renderOrderPrefixListChaimae = function () {
     const listContainer = document.getElementById('orderPrefixListChaimae');
     if (!listContainer) return;
 
-    listContainer.innerHTML = window.orderPrefixes.map((prefix, index) => `
+    // Add "Sans Prefix" option at the beginning
+    const sansPrefixOption = `
+        <div onclick="selectOrderPrefixChaimae('')" 
+             style="margin: 0.35rem; padding: 0.75rem 1rem; cursor: pointer; border-radius: 8px; transition: all 0.3s; color: #fff; display: flex; justify-content: space-between; align-items: center; background: ${window.selectedOrderPrefix === '' ? 'linear-gradient(90deg, #ff9800 0%, #f57c00 100%)' : 'rgba(255,255,255,0.05)'}; border: 2px solid ${window.selectedOrderPrefix === '' ? '#ff9800' : 'transparent'}; box-shadow: ${window.selectedOrderPrefix === '' ? '0 2px 8px rgba(255, 152, 0, 0.3)' : 'none'};"
+             onmouseover="if(window.selectedOrderPrefix !== '') { this.style.background='rgba(255, 152, 0, 0.2)'; this.style.borderColor='#ff9800'; this.style.transform='translateX(5px)'; }" 
+             onmouseout="if(window.selectedOrderPrefix !== '') { this.style.background='rgba(255,255,255,0.05)'; this.style.borderColor='transparent'; this.style.transform='translateX(0)'; }">
+            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                <span style="font-size: 1.2rem;">${window.selectedOrderPrefix === '' ? '✓' : '🚫'}</span>
+                <span style="font-weight: ${window.selectedOrderPrefix === '' ? '700' : '500'}; font-size: 1rem; letter-spacing: 1px;">Sans Prefix</span>
+            </div>
+        </div>
+    `;
+
+    const prefixOptions = window.orderPrefixes.map((prefix, index) => `
         <div onclick="selectOrderPrefixChaimae('${prefix}')" 
              style="margin: 0.35rem; padding: 0.75rem 1rem; cursor: pointer; border-radius: 8px; transition: all 0.3s; color: #fff; display: flex; justify-content: space-between; align-items: center; background: ${prefix === window.selectedOrderPrefix ? 'linear-gradient(90deg, #2196f3 0%, #1976d2 100%)' : 'rgba(255,255,255,0.05)'}; border: 2px solid ${prefix === window.selectedOrderPrefix ? '#2196f3' : 'transparent'}; box-shadow: ${prefix === window.selectedOrderPrefix ? '0 2px 8px rgba(33, 150, 243, 0.3)' : 'none'};"
              onmouseover="if('${prefix}' !== window.selectedOrderPrefix) { this.style.background='rgba(33, 150, 243, 0.2)'; this.style.borderColor='#2196f3'; this.style.transform='translateX(5px)'; }" 
@@ -862,6 +940,8 @@ window.renderOrderPrefixListChaimae = function () {
             ` : ''}
         </div>
     `).join('');
+
+    listContainer.innerHTML = sansPrefixOption + prefixOptions;
 }
 
 // Select order prefix (Global)
@@ -1192,6 +1272,7 @@ window.formatBonLivraisonWithPrefixChaimae = function (input) {
 
     // 🔍 DEBUG: Log input value
     console.log('🔴 [FORMAT BON LIVRAISON] Input value:', value);
+    console.log('🔴 [FORMAT BON LIVRAISON] Selected prefix:', window.selectedPrefix);
 
     // إذا كان الحقل فارغاً، لا تفعل شيئاً
     if (!value) {
@@ -1215,7 +1296,7 @@ window.formatBonLivraisonWithPrefixChaimae = function (input) {
         const year = new Date().getFullYear();
         const formatted = `${numbers}/${year}`;
         input.value = formatted;
-        console.log('✅ [FORMAT BON LIVRAISON] Formatted value:', formatted);
+        console.log('✅ [FORMAT BON LIVRAISON] Formatted value (without prefix in input):', formatted);
     }
 }
 
@@ -1314,8 +1395,11 @@ window.handleArrowNavigationChaimae = function (event, currentRowId, currentCell
 // Helper function to focus a specific cell in a row
 function focusCell(row, cellIndex) {
     const cells = row.querySelectorAll('td');
-    if (cells[cellIndex]) {
-        const input = cells[cellIndex].querySelector('textarea, input');
+    // cellIndex: 0=designation, 1=quantity, 2=price
+    // But table has drag handle as first column, so add +1
+    const actualIndex = cellIndex + 1;
+    if (cells[actualIndex]) {
+        const input = cells[actualIndex].querySelector('textarea, input');
         if (input) {
             input.focus();
             // For text inputs, move cursor to end
@@ -1331,13 +1415,21 @@ function focusCell(row, cellIndex) {
 
 // Add product row for Chaimae (Global)
 let productRowCounterChaimae = 0;
+let dragModeCreateChaimae = false;
+let draggedRowCreateChaimae = null;
+let draggedIndexCreateChaimae = null;
+
 window.addProductRowChaimae = function () {
     const tbody = document.getElementById('productsTableBodyChaimae');
     const rowId = `product-chaimae-${productRowCounterChaimae++}`;
 
     const row = document.createElement('tr');
     row.id = rowId;
+    row.setAttribute('draggable', 'false');
     row.innerHTML = `
+        <td style="cursor: default; user-select: none; width: 20px; padding: 0.5rem 0.25rem; text-align: center; color: #444; font-size: 16px;" class="drag-handle" title="Activer Réorganiser pour glisser">
+            ⋮⋮
+        </td>
         <td>
             <textarea class="product-designation" rows="2" placeholder="Description du produit..." onkeydown="handleArrowNavigationChaimae(event, '${rowId}', 0)"></textarea>
         </td>
@@ -1347,7 +1439,7 @@ window.addProductRowChaimae = function () {
                    onkeydown="handleArrowNavigationChaimae(event, '${rowId}', 1)">
         </td>
         <td>
-            <input type="number" class="product-price" step="0.01" placeholder="0.00"
+            <input type="number" class="product-price" step="any" placeholder="0.00"
                    onchange="calculateRowTotalChaimae('${rowId}')" onblur="calculateRowTotalChaimae('${rowId}')"
                    onkeydown="handleArrowNavigationChaimae(event, '${rowId}', 2)">
         </td>
@@ -1364,7 +1456,24 @@ window.addProductRowChaimae = function () {
         </td>
     `;
 
+    row.addEventListener('dragstart', handleDragStartCreateChaimae);
+    row.addEventListener('dragover', handleDragOverCreateChaimae);
+    row.addEventListener('drop', handleDropCreateChaimae);
+    row.addEventListener('dragend', handleDragEndCreateChaimae);
+
+    const inputs = row.querySelectorAll('input, textarea');
+    inputs.forEach(input => {
+        input.addEventListener('mousedown', () => row.setAttribute('draggable', 'false'));
+        input.addEventListener('blur', () => { if (dragModeCreateChaimae) row.setAttribute('draggable', 'true'); });
+    });
+
     tbody.appendChild(row);
+
+    if (dragModeCreateChaimae) {
+        row.setAttribute('draggable', 'true');
+        row.querySelector('.drag-handle').style.cursor = 'grab';
+        row.querySelector('.drag-handle').style.color = '#888';
+    }
 }
 
 // Calculate row total for Chaimae (Global)
@@ -1397,7 +1506,7 @@ window.calculateRowTotalChaimae = function (rowId) {
     console.log('🔍 CHAIMAE Row Calc - total:', total);
 
     // Use simple format without spaces for calculations
-    row.querySelector('.product-total').textContent = total.toFixed(2) + ' DH';
+    row.querySelector('.product-total').textContent = smartFormatChaimae(total) + ' DH';
 
     calculateTotalsChaimae();
 }
@@ -1406,6 +1515,69 @@ window.calculateRowTotalChaimae = function (rowId) {
 window.deleteProductRowChaimae = function (rowId) {
     document.getElementById(rowId).remove();
     calculateTotalsChaimae();
+}
+
+// Drag mode toggle for create
+window.toggleDragModeCreateChaimae = function () {
+    dragModeCreateChaimae = !dragModeCreateChaimae;
+    const btn = document.getElementById('toggleDragCreateChaimae');
+    const label = document.getElementById('toggleDragLabelCreateChaimae');
+    const tbody = document.getElementById('productsTableBodyChaimae');
+    Array.from(tbody.querySelectorAll('tr')).forEach(row => {
+        row.setAttribute('draggable', dragModeCreateChaimae ? 'true' : 'false');
+        const handle = row.querySelector('.drag-handle');
+        if (handle) {
+            handle.style.cursor = dragModeCreateChaimae ? 'grab' : 'default';
+            handle.style.color = dragModeCreateChaimae ? '#888' : '#444';
+        }
+    });
+    if (dragModeCreateChaimae) {
+        btn.style.background = '#9c27b0'; btn.style.color = '#fff'; btn.style.borderColor = '#9c27b0';
+        label.textContent = 'Réorganiser: ON';
+    } else {
+        btn.style.background = '#3e3e42'; btn.style.color = '#aaa'; btn.style.borderColor = '#555';
+        label.textContent = 'Réorganiser: OFF';
+    }
+}
+
+// Drag and drop handlers for create
+function handleDragStartCreateChaimae(e) {
+    if (!dragModeCreateChaimae) return;
+    draggedRowCreateChaimae = e.currentTarget;
+    const rows = Array.from(document.getElementById('productsTableBodyChaimae').querySelectorAll('tr'));
+    draggedIndexCreateChaimae = rows.indexOf(draggedRowCreateChaimae);
+    e.currentTarget.style.opacity = '0.5';
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', draggedIndexCreateChaimae);
+}
+
+function handleDragOverCreateChaimae(e) {
+    if (!dragModeCreateChaimae) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const targetRow = e.target.closest('tr');
+    if (targetRow && targetRow !== draggedRowCreateChaimae) targetRow.style.borderTop = '2px solid #9c27b0';
+}
+
+function handleDropCreateChaimae(e) {
+    if (!dragModeCreateChaimae) return;
+    e.preventDefault(); e.stopPropagation();
+    const targetRow = e.target.closest('tr');
+    if (!targetRow || targetRow === draggedRowCreateChaimae) return;
+    targetRow.style.borderTop = '';
+    const tbody = document.getElementById('productsTableBodyChaimae');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    const dropIndex = rows.indexOf(targetRow);
+    if (draggedIndexCreateChaimae === null || draggedIndexCreateChaimae === dropIndex) return;
+    if (draggedIndexCreateChaimae < dropIndex) tbody.insertBefore(draggedRowCreateChaimae, targetRow.nextSibling);
+    else tbody.insertBefore(draggedRowCreateChaimae, targetRow);
+    calculateTotalsChaimae();
+}
+
+function handleDragEndCreateChaimae(e) {
+    e.currentTarget.style.opacity = '1';
+    Array.from(document.getElementById('productsTableBodyChaimae').querySelectorAll('tr')).forEach(r => r.style.borderTop = '');
+    draggedRowCreateChaimae = null; draggedIndexCreateChaimae = null;
 }
 
 // Calculate totals for Chaimae (Global)
@@ -1510,8 +1682,8 @@ window.searchClientsChaimae = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClientsChaimae = allClientsChaimae.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
 
@@ -1538,7 +1710,7 @@ function displayClientsListChaimae() {
 
     dropdown.innerHTML = filteredClientsChaimae.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClientChaimae('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClientChaimae('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -1573,9 +1745,10 @@ window.hideClientsListChaimae = function () {
 }
 
 // Select client from dropdown
-window.selectClientChaimae = function (nom, ice) {
+window.selectClientChaimae = function (nom, ice, clientIf) {
     document.getElementById('clientNom').value = nom;
     document.getElementById('clientICE').value = ice;
+    document.getElementById('clientIFChaimae').value = clientIf || '';
 
     const dropdown = document.getElementById('clientsDropdownChaimae');
     if (dropdown) dropdown.style.display = 'none';
@@ -1829,8 +2002,16 @@ window.deleteClientChaimae = async function (clientId, clientName) {
 window.initCreateInvoiceChaimaePage = function () {
     console.log('🔄 Initializing create invoice page for Chaimae...');
 
+    // Show admin-only fields (Featured & Private Notes) for super users
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const isSuperUser = (user.email === 'redouanerrebbahi99@gmail.com' || user.can_auto_validate === true);
+    const adminFields = document.getElementById('adminFieldsChaimae');
+    if (adminFields && isSuperUser) {
+        adminFields.style.display = 'block';
+    }
+
     // Set today's date
-    const today = new Date().toISOString().split('T')[0];
+    const today = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
     document.getElementById('documentDate').value = today;
 
     // Load clients for autocomplete
@@ -1923,7 +2104,8 @@ async function handleFormSubmitChaimae(e) {
             company_code: 'CHAIMAE',
             client: {
                 nom: document.getElementById('clientNom').value,
-                ICE: document.getElementById('clientICE').value
+                ICE: document.getElementById('clientICE').value,
+                IF: document.getElementById('clientIFChaimae')?.value || ''
             },
             document: {
                 type: document.getElementById('documentType').value,
@@ -1946,7 +2128,22 @@ async function handleFormSubmitChaimae(e) {
             products: [],
             totals: {
                 total_ht: parseFloat(document.getElementById('totalHTChaimae').textContent.replace('DH', '').trim()) || 0,
-                tva_rate: parseFloat(document.getElementById('tvaRateChaimae').value) || 0,
+                tva_rate: (() => {
+                    const tvaValue = document.getElementById('tvaRateChaimae').value.trim();
+                    const parsedTva = parseFloat(tvaValue);
+                    const finalTva = (tvaValue === '' || isNaN(parsedTva)) ? 20 : parsedTva;
+                    
+                    // 🔍 DEBUG LOGS
+                    console.log('🔍 [CHAIMAE CREATE] TVA DEBUG:');
+                    console.log('  - Raw value from input:', document.getElementById('tvaRateChaimae').value);
+                    console.log('  - Trimmed value:', tvaValue);
+                    console.log('  - Parsed TVA:', parsedTva);
+                    console.log('  - Is NaN?:', isNaN(parsedTva));
+                    console.log('  - Is empty?:', tvaValue === '');
+                    console.log('  - Final TVA to save:', finalTva);
+                    
+                    return finalTva;
+                })(),
                 montant_tva: parseFloat(document.getElementById('montantTVAChaimae').textContent.replace('DH', '').trim()) || 0,
                 total_ttc: parseFloat(document.getElementById('totalTTCChaimae').textContent.replace('DH', '').trim()) || 0
             }
@@ -1961,7 +2158,8 @@ async function handleFormSubmitChaimae(e) {
             const numeroOrderChaimae = document.getElementById('documentNumeroOrderChaimae');
             if (numeroOrderChaimae && numeroOrderChaimae.value) {
                 const prefix = window.selectedSimpleOrderPrefix;
-                if (prefix) {
+                // Only add prefix if it's not empty (Sans Prefix)
+                if (prefix && prefix !== '' && prefix !== 'Sans Prefix') {
                     formData.document.numero_Order = `${prefix}${numeroOrderChaimae.value}`;
                 } else {
                     formData.document.numero_Order = numeroOrderChaimae.value;
@@ -1974,16 +2172,20 @@ async function handleFormSubmitChaimae(e) {
             formData.document.numero_devis = mainNumero;
         } else if (docType === 'bon_livraison') {
             // Get selected prefix and combine with numero
-            const selectedPrefix = window.selectedPrefix || 'MG';
+            const selectedPrefix = window.selectedPrefix !== undefined ? window.selectedPrefix : 'MG';
 
             // 🔍 DEBUG: Log what we're getting
             console.log('🔴 [CREATE DEBUG] SELECTED PREFIX:', selectedPrefix);
             console.log('🔴 [CREATE DEBUG] MAIN NUMERO:', mainNumero);
             console.log('🔴 [CREATE DEBUG] MAIN NUMERO contains prefix?', mainNumero?.startsWith(selectedPrefix));
 
-            // ✅ FIX: Check if mainNumero already contains the prefix
+            // ✅ FIX: Check if mainNumero already contains the prefix OR if "Sans Prefix" is selected
             let fullNumero;
-            if (mainNumero?.startsWith(selectedPrefix)) {
+            if (selectedPrefix === '' || selectedPrefix === 'Sans Prefix') {
+                // Sans Prefix selected - use number as-is without any prefix
+                fullNumero = mainNumero;
+                console.log('🚫 [CREATE DEBUG] Sans Prefix selected, using numero without prefix:', fullNumero);
+            } else if (mainNumero?.startsWith(selectedPrefix)) {
                 fullNumero = mainNumero; // Already has prefix, don't add it again
                 console.log('⚠️ [CREATE DEBUG] NUMERO already has prefix, using as-is:', fullNumero);
             } else {
@@ -1999,7 +2201,7 @@ async function handleFormSubmitChaimae(e) {
             // Format N° Order with prefix if provided
             const orderValue = document.getElementById('documentBonCommandeChaimae')?.value?.trim();
             if (orderValue) {
-                const selectedOrderPrefix = window.selectedOrderPrefix || 'BC';
+                const selectedOrderPrefix = window.selectedOrderPrefix !== undefined ? window.selectedOrderPrefix : 'BC';
 
                 // Remove any existing prefix from all known prefixes
                 let cleanValue = orderValue;
@@ -2012,8 +2214,12 @@ async function handleFormSubmitChaimae(e) {
                     }
                 }
 
-                // Add the selected prefix
-                formData.document.numero_commande = `${selectedOrderPrefix}${cleanValue}`;
+                // Add the selected prefix (or leave empty if "Sans Prefix" is selected)
+                if (selectedOrderPrefix === '' || selectedOrderPrefix === 'Sans Prefix') {
+                    formData.document.numero_commande = cleanValue;
+                } else {
+                    formData.document.numero_commande = `${selectedOrderPrefix}${cleanValue}`;
+                }
             } else {
                 formData.document.numero_commande = null;
             }
@@ -2081,9 +2287,11 @@ async function handleFormSubmitChaimae(e) {
                             inv.document_numero_devis &&
                             inv.document_numero_devis.toLowerCase().trim() === searchNum;
                     } else if (docType === 'bon_livraison') {
-                        const selectedPrefix = window.selectedPrefix || 'MG';
+                        const selectedPrefix = window.selectedPrefix !== undefined ? window.selectedPrefix : 'MG';
                         let fullNumero;
-                        if (mainNumero?.startsWith(selectedPrefix)) {
+                        if (selectedPrefix === '' || selectedPrefix === 'Sans Prefix') {
+                            fullNumero = mainNumero;
+                        } else if (mainNumero?.startsWith(selectedPrefix)) {
                             fullNumero = mainNumero;
                         } else {
                             fullNumero = selectedPrefix + mainNumero;
@@ -2228,13 +2436,29 @@ async function handleFormSubmitChaimae(e) {
                 await window.electron.dbChaimae.saveNote(invoiceId, noteText);
             }
 
+            // Save featured status and private notes
+            const isFeatured = document.getElementById('invoiceFeaturedChaimae')?.checked ? 1 : 0;
+            const privateNotes = document.getElementById('invoicePrivateNotesChaimae')?.value?.trim() || '';
+            if (isFeatured || privateNotes) {
+                await window.electron.dbChaimae.updateInvoiceMetadata(invoiceId, {
+                    is_featured: isFeatured,
+                    private_notes: privateNotes
+                });
+            }
+
             // Remove loading overlay
             if (overlay) overlay.remove();
 
             window.notify.success('Succès', 'Document créé avec succès!', 3000);
-            setTimeout(() => {
-                router.navigate('/dashboard-chaimae');
-            }, 1500);
+            
+            // Show payment modal for factures only
+            if (formData.document.type === 'facture') {
+                showPaymentModalChaimae(invoiceId, formData.client.nom);
+            } else {
+                setTimeout(() => {
+                    router.navigate('/dashboard-chaimae');
+                }, 1500);
+            }
         } else {
             // Remove loading overlay on error
             if (overlay) overlay.remove();
@@ -2287,7 +2511,7 @@ window.showMissingNumbersChaimae = async function (selectedYear = null) {
         let availableYears = [new Date().getFullYear()];
         if (invoicesResult.success && invoicesResult.data) {
             const years = invoicesResult.data.map(inv => {
-                const year = new Date(inv.document_date).getFullYear();
+                const year = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
                 return year;
             });
             availableYears = [...new Set([...years, new Date().getFullYear()])].sort((a, b) => b - a);
@@ -2451,7 +2675,7 @@ window.showMissingDevisNumbersChaimae = async function (selectedYear = null) {
         let availableYears = [new Date().getFullYear()];
         if (invoicesResult.success && invoicesResult.data) {
             const years = invoicesResult.data.map(inv => {
-                const year = new Date(inv.document_date).getFullYear();
+                const year = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
                 return year;
             });
             availableYears = [...new Set([...years, new Date().getFullYear()])].sort((a, b) => b - a);

@@ -163,6 +163,14 @@ async function initDatabase() {
                 db.run(`ALTER TABLE invoices ADD COLUMN creation_method TEXT DEFAULT 'normal'`);
                 columnsAdded.push('creation_method');
             }
+            if (!columns.includes('is_featured')) {
+                db.run(`ALTER TABLE invoices ADD COLUMN is_featured INTEGER DEFAULT 0`);
+                columnsAdded.push('is_featured');
+            }
+            if (!columns.includes('private_notes')) {
+                db.run(`ALTER TABLE invoices ADD COLUMN private_notes TEXT`);
+                columnsAdded.push('private_notes');
+            }
 
             if (columnsAdded.length > 0) {
                 console.log('✅ [MRY] Added user tracking columns:', columnsAdded);
@@ -465,9 +473,8 @@ const invoiceOps = {
         // Get or create client
         const client = clientOps.getOrCreate(invoiceData.client.nom, invoiceData.client.ICE);
 
-        // Extract year from document date
-        const documentDate = new Date(invoiceData.document.date);
-        const year = documentDate.getFullYear();
+        // Extract year from document date (avoid timezone shift)
+        const year = parseInt(String(invoiceData.document.date).substring(0, 4)) || new Date().getFullYear();
 
         // Get next sequential_id for this year and company
         const seqResult = db.exec(`
@@ -719,9 +726,8 @@ const invoiceOps = {
             }
         }
 
-        // Extract year from document_date
-        const documentDate = new Date(invoiceData.document.date);
-        const year = documentDate.getFullYear();
+        // Extract year from document_date (avoid timezone shift)
+        const year = parseInt(String(invoiceData.document.date).substring(0, 4)) || new Date().getFullYear();
 
         // Update invoice with new client_id and other fields
         db.run(`
@@ -737,6 +743,7 @@ const invoiceOps = {
                 montant_tva = ?,
                 total_ttc = ?,
                 creation_method = COALESCE(?, creation_method),
+                private_notes = ?,
                 updated_at = datetime('now')
             WHERE id = ?
         `, [
@@ -751,6 +758,7 @@ const invoiceOps = {
             invoiceData.totals.montant_tva,
             invoiceData.totals.total_ttc,
             invoiceData.document.creation_method || null,
+            invoiceData.private_notes || null,
             id
         ]);
 

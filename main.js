@@ -5,11 +5,13 @@ const { registerDatabaseHandlers } = require('./database/ipc-handlers');
 const { registerChaimaeHandlers } = require('./database/ipc-handlers-chaimae');
 const { registerUsersHandlers } = require('./database/ipc-handlers-users');
 const { registerMultiHandlers } = require('./database/ipc-handlers-multi');
+const { registerCapNordHandlers } = require('./database/ipc-handlers-capnord');
 const { registerSmartSHandlers } = require('./database/ipc-handlers-smarts');
 const { registerMsh3Handlers } = require('./database/ipc-handlers-msh3');
 const { registerBenAliHandlers } = require('./database/ipc-handlers-benali');
 const { registerSAAISSHandlers } = require('./database/ipc-handlers-saaiss');
 const { registerSKMHandlers } = require('./database/ipc-handlers-skm');
+const { registerDynamicCompanyHandlers } = require('./database/ipc-handlers-dynamic');
 const { initAutoUpdater, checkForUpdates, setLanguage } = require('./updater');
 const { migrateAllToPostgres } = require('./database/migration-utils');
 
@@ -263,67 +265,78 @@ function setupPdfHandlers() {
   // Get all PDF files for a company, filtered by creator
   ipcMain.handle('pdf:getPdfFiles', async (event, company, createdBy) => {
     try {
-      const pdfDir = path.join(app.getPath('userData'), 'pdfs', company);
+      let pdfFiles = [];
 
-      if (!fs.existsSync(pdfDir)) {
-        return { success: true, files: [] };
+      // 1. Load local files if they exist
+      const pdfDir = path.join(app.getPath('userData'), 'pdfs', company);
+      if (fs.existsSync(pdfDir)) {
+        const files = fs.readdirSync(pdfDir);
+        pdfFiles = files.filter(f => f.endsWith('.pdf')).map(f => {
+          const creatorMatch = f.match(/^\[([^\]]+)\]/);
+          const creator = creatorMatch ? creatorMatch[1] : 'Unknown';
+          return {
+            name: f,
+            path: path.join(pdfDir, f),
+            size: fs.statSync(path.join(pdfDir, f)).size,
+            created: fs.statSync(path.join(pdfDir, f)).birthtime,
+            creator: creator,
+            source: 'local'
+          };
+        });
       }
 
-      const files = fs.readdirSync(pdfDir);
-      let pdfFiles = files.filter(f => f.endsWith('.pdf')).map(f => {
-        // Extract creator from filename as fallback
-        const creatorMatch = f.match(/^\[([^\]]+)\]/);
-        const creator = creatorMatch ? creatorMatch[1] : 'Unknown';
-
-        return {
-          name: f,
-          path: path.join(pdfDir, f),
-          size: fs.statSync(path.join(pdfDir, f)).size,
-          created: fs.statSync(path.join(pdfDir, f)).birthtime,
-          creator: creator
-        };
-      });
-
-      // For secondary companies, try to get more accurate metadata from DB
-      const secondaryCompanies = {
-        'skm': 'SMARTS',
-        'chaimae_skm': 'SMARTS',
-        'saaiss': 'MSH3',
-        'chaimae_saaiss': 'MSH3',
+      // 2. Map folder key to DB company code
+      const companyCodeMap = {
+        'skm': 'SKM',
+        'chaimae_skm': 'SKM',
+        'smarts': 'SMARTS',
+        'chaimae_smarts': 'SMARTS',
+        'saaiss': 'SAAISS',
+        'chaimae_saaiss': 'SAAISS',
+        'msh3': 'MSH3',
+        'chaimae_msh3': 'MSH3',
         'benali': 'BENALI',
         'chaimae_benali': 'BENALI'
       };
 
-      if (secondaryCompanies[company]) {
-        try {
-          const apiClient = require('./database/api-client');
-          const dbResult = await apiClient.getAllPdfPaths(secondaryCompanies[company]);
+      // Also try the company key itself (uppercase) for dynamic companies
+      const dbCompanyCode = companyCodeMap[company] || company.toUpperCase();
 
-          if (dbResult.success && dbResult.data) {
-            const dbMap = new Map();
-            dbResult.data.forEach(item => {
-              // Normalize path for comparison - replace \ with /
-              const normalizedDbPath = item.file_path.replace(/\\/g, '/').toLowerCase();
-              dbMap.set(normalizedDbPath, item);
-            });
+      // 3. Load PDF records from PostgreSQL
+      try {
+        const apiClient = require('./database/api-client');
+        const dbResult = await apiClient.getAllPdfPaths(dbCompanyCode);
 
-            pdfFiles = pdfFiles.map(file => {
-              const normalizedFilePath = file.path.replace(/\\/g, '/').toLowerCase();
-              const dbRecord = dbMap.get(normalizedFilePath);
+        if (dbResult.success && dbResult.data && dbResult.data.length > 0) {
+          // Build a set of local file paths for dedup
+          const localPaths = new Set(pdfFiles.map(f => f.path.replace(/\\/g, '/').toLowerCase()));
 
-              if (dbRecord) {
-                return {
-                  ...file,
-                  creator: dbRecord.created_by || file.creator,
-                  dbRecord: true
-                };
-              }
-              return file;
-            });
-          }
-        } catch (dbErr) {
-          console.error('⚠️ Failed to fetch PDF metadata from DB:', dbErr);
+          dbResult.data.forEach(item => {
+            // Enrich existing local files with DB metadata
+            const normalizedDbPath = (item.file_path || '').replace(/\\/g, '/').toLowerCase();
+            const localMatch = pdfFiles.find(f => f.path.replace(/\\/g, '/').toLowerCase() === normalizedDbPath);
+
+            if (localMatch) {
+              localMatch.creator = item.created_by || localMatch.creator;
+              localMatch.dbRecord = true;
+            } else {
+              // This file exists in DB but not locally (server-hosted)
+              const fileName = item.file_path ? item.file_path.split('/').pop() : `${item.devis_number}_${item.year}.pdf`;
+              pdfFiles.push({
+                name: fileName,
+                path: item.file_path || '',
+                size: 0,
+                created: item.created_at || new Date().toISOString(),
+                creator: item.created_by || 'Unknown',
+                source: 'server',
+                dbRecord: true,
+                serverPath: item.file_path
+              });
+            }
+          });
         }
+      } catch (dbErr) {
+        console.error('⚠️ Failed to fetch PDF metadata from DB for', dbCompanyCode, ':', dbErr.message);
       }
 
       // Filter by creator if specified
@@ -385,6 +398,79 @@ function setupPdfHandlers() {
     }
   });
 
+  // Upload attachment file to server (multipart), returns { success, file_url }
+  ipcMain.handle('attachment:uploadToServer', async (event, { company, filename, data, mimeType }) => {
+    try {
+      const apiClient = require('./database/api-client');
+      const buffer = Buffer.from(data);
+      const result = await apiClient.uploadAttachmentFile(company, buffer, filename, mimeType);
+      return result;
+    } catch (error) {
+      console.error('❌ Error uploading attachment to server:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Migrate local attachments (file_path on disk OR file_data BLOB) to server
+  ipcMain.handle('attachment:migrateToServer', async (event, { company }) => {
+    try {
+      const apiClient = require('./database/api-client');
+      const axios = require('axios');
+      const API_URL = apiClient.getBaseUrl();
+
+      // Fetch all attachments needing migration (no file_url yet) from server DB
+      const dbRes = await axios.get(`${API_URL}/attachments/needs-migration/${company.toUpperCase()}`, {
+        httpsAgent: new (require('https')).Agent({ rejectUnauthorized: false })
+      });
+      if (!dbRes.data.success) return { success: false, error: 'Could not fetch attachments list' };
+
+      const attachments = dbRes.data.data;
+      let migrated = 0;
+      const errors = [];
+
+      for (const att of attachments) {
+        try {
+          let fileBuffer = null;
+          const mimeType = att.file_type || 'application/octet-stream';
+
+          if (att.file_path && fs.existsSync(att.file_path)) {
+            // Local file on disk
+            fileBuffer = fs.readFileSync(att.file_path);
+          } else if (att.file_data) {
+            // BLOB stored as base64 from server
+            fileBuffer = Buffer.from(att.file_data, 'base64');
+          }
+
+          if (!fileBuffer) {
+            errors.push({ id: att.id, error: 'No file data or path found' });
+            continue;
+          }
+
+          // Upload file to server (pass att.id so server updates file_url in DB)
+          const uploadResult = await apiClient.uploadAttachmentFile(
+            company.toUpperCase(),
+            fileBuffer,
+            att.filename,
+            mimeType,
+            att.id
+          );
+
+          if (uploadResult.success) {
+            migrated++;
+          } else {
+            errors.push({ id: att.id, error: uploadResult.error || 'Upload failed' });
+          }
+        } catch (e) {
+          errors.push({ id: att.id, error: e.message });
+        }
+      }
+      return { success: true, migrated, errors };
+    } catch (error) {
+      console.error('❌ Error migrating attachments to server:', error);
+      return { success: false, error: error.message };
+    }
+  });
+
   ipcMain.handle('attachment:open', async (event, filePath) => {
     try {
       if (fs.existsSync(filePath)) {
@@ -392,6 +478,16 @@ function setupPdfHandlers() {
         return { success: true };
       }
       return { success: false, error: 'File not found' };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Open attachment URL in default browser
+  ipcMain.handle('attachment:openUrl', async (event, url) => {
+    try {
+      await shell.openExternal(url);
+      return { success: true };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -419,6 +515,7 @@ function setupPdfHandlers() {
       let dbModule;
       switch (companyKey) {
         case 'multi': dbModule = require('./database/db_multi'); break;
+        case 'capnord': dbModule = require('./database/db_capnord'); break;
         case 'chaimae': dbModule = require('./database/db_chaimae'); break;
         case 'mry': dbModule = require('./database/db'); break;
         default: throw new Error(`Unknown company: ${company}`);
@@ -483,6 +580,31 @@ function setupPdfHandlers() {
       return { success: true, migrated: count };
     } catch (error) {
       console.error('❌ Migration failed:', error);
+      return { success: false, error: error.message };
+    }
+  });
+}
+
+// Company PDF Text handlers (Header/Footer editor)
+function setupPdfTextHandlers() {
+  ipcMain.handle('pdfText:get', async (event, companyCode) => {
+    try {
+      const apiClient = require('./database/api-client');
+      const result = await apiClient.getCompanyPdfText(companyCode);
+      return result;
+    } catch (error) {
+      console.error('❌ Error getting company PDF text:', error.message);
+      return { success: false, error: error.message };
+    }
+  });
+
+  ipcMain.handle('pdfText:save', async (event, companyCode, data) => {
+    try {
+      const apiClient = require('./database/api-client');
+      const result = await apiClient.saveCompanyPdfText(companyCode, data);
+      return result;
+    } catch (error) {
+      console.error('❌ Error saving company PDF text:', error.message);
       return { success: false, error: error.message };
     }
   });
@@ -602,6 +724,69 @@ function setupPdfExportImportHandlers() {
   });
 
   console.log('✅ PDF Export/Import handlers registered');
+}
+
+// Excel Export handler
+function setupExcelExportHandler() {
+  const { exportInvoicesToExcel } = require('./database/excel-export');
+
+  ipcMain.handle('excel:exportInvoices', async (event, invoices, companyCode) => {
+    try {
+      const companyName = companyCode.toUpperCase();
+      const dateStr = new Date().toISOString().split('T')[0];
+      const filename = `${companyName}_Factures_${dateStr}.xlsx`;
+
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title: `Exporter les factures ${companyName} en Excel`,
+        defaultPath: filename,
+        filters: [
+          { name: 'Excel Files', extensions: ['xlsx'] },
+          { name: 'All Files', extensions: ['*'] }
+        ]
+      });
+
+      if (result.canceled || !result.filePath) {
+        return { success: false, canceled: true };
+      }
+
+      // Fetch payments for these invoices before exporting
+      try {
+        const apiClient = require('./database/api-client');
+        const invoiceIds = invoices.map(i => i.id);
+        if (invoiceIds.length > 0) {
+            const paymentsRes = await apiClient.getBatchPayments(invoiceIds);
+            if (paymentsRes && paymentsRes.success) {
+                const allPayments = paymentsRes.payments || [];
+                invoices.forEach(inv => {
+                    inv.payments = allPayments.filter(p => p.invoice_id === inv.id);
+                });
+            }
+        }
+      } catch (e) {
+        console.error('⚠️ Could not fetch payments for excel export:', e.message);
+      }
+
+      const exportResult = await exportInvoicesToExcel(result.filePath, invoices, companyCode);
+      if (exportResult.success) {
+        console.log(`✅ Excel exported: ${result.filePath} (${exportResult.count} factures)`);
+        return { success: true, path: result.filePath, count: exportResult.count };
+      } else {
+        return { success: false, error: exportResult.error };
+      }
+    } catch (error) {
+      console.error('❌ Excel export error:', error);
+      // Check if file is locked/busy (open in Excel)
+      if (error.code === 'EBUSY' || error.message.includes('EBUSY')) {
+        return { 
+          success: false, 
+          error: 'Le fichier est déjà ouvert dans Excel ou un autre programme. Veuillez le fermer et réessayer.' 
+        };
+      }
+      return { success: false, error: error.message };
+    }
+  });
+
+  console.log('✅ Excel Export handler registered');
 }
 
 // Backup & Restore handlers for MRY
@@ -817,6 +1002,15 @@ function setupBackupHandlers() {
   ipcMain.handle('db:multi:backup:import', async () => {
     return importDatabaseWithAttachments('multi', 'multi.db');
   });
+
+  // Backup & Restore handlers for CAP NORD CHANTIERS
+  ipcMain.handle('db:capnord:backup:export', async () => {
+    return exportDatabaseWithAttachments('capnord', path.join(app.getPath('userData'), 'capnord.db'), `CAPNORD_Backup_${new Date().toISOString().split('T')[0]}.db`);
+  });
+
+  ipcMain.handle('db:capnord:backup:import', async () => {
+    return importDatabaseWithAttachments('capnord', 'capnord.db');
+  });
 }
 
 // This method will be called when Electron has finished initialization
@@ -828,12 +1022,14 @@ app.whenReady().then(async () => {
   await registerDatabaseHandlers(); // MRY database
   await registerChaimaeHandlers(); // CHAIMAE database
   await registerMultiHandlers(); // MULTI database
+  await registerCapNordHandlers(); // CAP NORD CHANTIERS database
   await registerUsersHandlers(); // Users database
   await registerSmartSHandlers(); // SMART SERVICES database
   await registerMsh3Handlers(); // MSH3 SERVICES database
   await registerBenAliHandlers(); // BEN ALI database
   await registerSAAISSHandlers(); // SAAISS database
   await registerSKMHandlers(); // SKM database
+  await registerDynamicCompanyHandlers(); // Dynamic handlers for any new PDF company
 
   // Setup IPC handlers after window is ready
   createWindow();
@@ -842,6 +1038,8 @@ app.whenReady().then(async () => {
   setupIpcHandlers();
   setupPdfHandlers();
   setupPdfExportImportHandlers();
+  setupPdfTextHandlers();
+  setupExcelExportHandler();
   setupBackupHandlers();
 
   // Initialize auto-updater (only in production)

@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('electron', {
 
   // General API
   api: {
-    getPendingInvoices: (companyCode) => ipcRenderer.invoke('api:invoices:getPending', companyCode),
+    getPendingInvoices: (companyCode, userId) => ipcRenderer.invoke('api:invoices:getPending', companyCode, userId),
   },
 
   // Database API for MRY
@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('electron', {
 
     // Invoices
     createInvoice: (data) => ipcRenderer.invoke('db:invoices:create', data),
-    getInvoiceById: (id) => ipcRenderer.invoke('db:invoices:getById', id),
+    getInvoiceById: (id, userEmail) => ipcRenderer.invoke('db:invoices:getById', id, userEmail),
     getAllInvoices: (companyCode) => ipcRenderer.invoke('db:invoices:getAll', companyCode),
     updateInvoice: (id, data) => ipcRenderer.invoke('db:invoices:update', id, data),
     deleteInvoice: (id) => ipcRenderer.invoke('db:invoices:delete', id),
@@ -44,6 +44,9 @@ contextBridge.exposeInMainWorld('electron', {
     // MRY Missing Numbers
     getMryMissingNumbers: (year) => ipcRenderer.invoke('db:mry:getMissingNumbers', year),
     getMryMissingDevisNumbers: (year) => ipcRenderer.invoke('db:mry:getMissingDevisNumbers', year),
+
+    // Invoice Metadata (featured & private notes)
+    updateInvoiceMetadata: (id, metadata) => ipcRenderer.invoke('db:updateInvoiceMetadata', id, metadata),
 
     // Notes
     saveNote: (invoiceId, noteText) => ipcRenderer.invoke('db:saveNote', invoiceId, noteText),
@@ -67,10 +70,15 @@ contextBridge.exposeInMainWorld('electron', {
 
     // Validation & Users
     getPendingInvoices: () => ipcRenderer.invoke('api:invoices:getPending', 'MRY'),
-    validateInvoice: (id, status) => ipcRenderer.invoke('api:invoices:validate', id, status),
+    validateInvoice: (id, status, userEmail) => ipcRenderer.invoke('api:invoices:validate', id, status, userEmail),
     getUsers: () => ipcRenderer.invoke('users:getAll'),
     getUsers: () => ipcRenderer.invoke('users:getAll'),
     updateUserPermissions: (id, canAutoValidate) => ipcRenderer.invoke('users:updatePermissions', id, canAutoValidate),
+
+    // Partial Payments
+    getInvoicePayments: (invoiceId) => ipcRenderer.invoke('db:invoices:getPayments', invoiceId),
+    addInvoicePayment: (invoiceId, paymentData) => ipcRenderer.invoke('db:invoices:addPayment', invoiceId, paymentData),
+    deleteInvoicePayment: (invoiceId, paymentId) => ipcRenderer.invoke('db:invoices:deletePayment', invoiceId, paymentId),
 
     // Delivery Persons
     deliveryPersons: {
@@ -87,7 +95,8 @@ contextBridge.exposeInMainWorld('electron', {
     getAll: () => ipcRenderer.invoke('users:getAll'),
     count: () => ipcRenderer.invoke('users:count'),
     updatePassword: (email, oldPassword, newPassword) => ipcRenderer.invoke('users:updatePassword', { email, oldPassword, newPassword }),
-    updatePermission: (id, permission, value) => ipcRenderer.invoke('users:updatePermissions', id, value)
+    updatePermission: (id, permission, value) => ipcRenderer.invoke('users:updatePermissions', id, value),
+    deleteUser: (id) => ipcRenderer.invoke('users:delete', id)
   },
 
   // Database API for CHAIMAE
@@ -99,7 +108,7 @@ contextBridge.exposeInMainWorld('electron', {
 
     // Invoices
     createInvoice: (data) => ipcRenderer.invoke('db:chaimae:invoices:create', data),
-    getInvoiceById: (id) => ipcRenderer.invoke('db:chaimae:invoices:getById', id),
+    getInvoiceById: (id, userEmail) => ipcRenderer.invoke('db:chaimae:invoices:getById', id, userEmail),
     getAllInvoices: () => ipcRenderer.invoke('db:chaimae:invoices:getAll'),
     updateInvoice: (id, data) => ipcRenderer.invoke('db:chaimae:invoices:update', id, data),
     deleteInvoice: (id) => ipcRenderer.invoke('db:chaimae:invoices:delete', id),
@@ -121,7 +130,7 @@ contextBridge.exposeInMainWorld('electron', {
 
     // Validation
     getPendingInvoices: () => ipcRenderer.invoke('api:invoices:getPending', 'CHAIMAE'),
-    validateInvoice: (id, status) => ipcRenderer.invoke('api:invoices:validate', id, status),
+    validateInvoice: (id, status, userEmail) => ipcRenderer.invoke('api:invoices:validate', id, status, userEmail),
     updateGlobalInvoice: (id, data) => ipcRenderer.invoke('db:chaimae:globalInvoices:update', id, data),
     deleteGlobalInvoice: (id) => ipcRenderer.invoke('db:chaimae:globalInvoices:delete', id),
     getBonsByClient: (clientId) => ipcRenderer.invoke('db:chaimae:globalInvoices:getBonsByClient', clientId),
@@ -148,6 +157,9 @@ contextBridge.exposeInMainWorld('electron', {
     getMissingOrderNumbers: () => ipcRenderer.invoke('db:chaimae:getMissingOrderNumbers'),
     getMissingBonLivraisonNumbers: (year) => ipcRenderer.invoke('db:chaimae:getMissingBonLivraisonNumbers', year),
 
+    // Invoice Metadata (featured & private notes)
+    updateInvoiceMetadata: (id, metadata) => ipcRenderer.invoke('db:chaimae:updateInvoiceMetadata', id, metadata),
+
     // Notes
     saveNote: (invoiceId, noteText) => ipcRenderer.invoke('db:chaimae:saveNote', invoiceId, noteText),
     getNote: (invoiceId) => ipcRenderer.invoke('db:chaimae:getNote', invoiceId),
@@ -171,9 +183,14 @@ contextBridge.exposeInMainWorld('electron', {
 
     // Validation & Users
     getPendingInvoices: () => ipcRenderer.invoke('db:chaimae:invoices:getPending'),
-    validateInvoice: (id, status) => ipcRenderer.invoke('db:chaimae:invoices:validate', id, status),
+    validateInvoice: (id, status, userEmail) => ipcRenderer.invoke('db:chaimae:invoices:validate', id, status, userEmail),
     getUsers: () => ipcRenderer.invoke('users:getAll'),
-    updateUserPermissions: (id, canAutoValidate) => ipcRenderer.invoke('users:updatePermissions', id, canAutoValidate)
+    updateUserPermissions: (id, canAutoValidate) => ipcRenderer.invoke('users:updatePermissions', id, canAutoValidate),
+
+    // Partial Payments
+    getInvoicePayments: (invoiceId) => ipcRenderer.invoke('db:chaimae:invoices:getPayments', invoiceId),
+    addInvoicePayment: (invoiceId, paymentData) => ipcRenderer.invoke('db:chaimae:invoices:addPayment', invoiceId, paymentData),
+    deleteInvoicePayment: (invoiceId, paymentId) => ipcRenderer.invoke('db:chaimae:invoices:deletePayment', invoiceId, paymentId)
   },
 
   // Database API for MULTI
@@ -185,7 +202,7 @@ contextBridge.exposeInMainWorld('electron', {
 
     // Invoices
     createInvoice: (data) => ipcRenderer.invoke('dbMulti:createInvoice', data),
-    getInvoiceById: (id) => ipcRenderer.invoke('dbMulti:getInvoice', id),
+    getInvoiceById: (id, userEmail) => ipcRenderer.invoke('dbMulti:getInvoice', id, userEmail),
     getAllInvoices: (companyCode) => ipcRenderer.invoke('dbMulti:getAllInvoices', companyCode),
     updateInvoice: (id, data) => ipcRenderer.invoke('dbMulti:updateInvoice', id, data),
     deleteInvoice: (id) => ipcRenderer.invoke('dbMulti:deleteInvoice', id),
@@ -208,6 +225,14 @@ contextBridge.exposeInMainWorld('electron', {
     getMultiMissingNumbers: (year) => ipcRenderer.invoke('dbMulti:getMissingNumbers', year),
     getMultiMissingDevisNumbers: (year) => ipcRenderer.invoke('dbMulti:getMissingDevisNumbers', year),
 
+    // Invoice Metadata (featured & private notes)
+    updateInvoiceMetadata: (id, metadata) => ipcRenderer.invoke('dbMulti:updateInvoiceMetadata', id, metadata),
+
+    // Partial Payments
+    getInvoicePayments: (invoiceId) => ipcRenderer.invoke('dbMulti:getInvoicePayments', invoiceId),
+    addInvoicePayment: (invoiceId, paymentData) => ipcRenderer.invoke('dbMulti:addInvoicePayment', invoiceId, paymentData),
+    deleteInvoicePayment: (invoiceId, paymentId) => ipcRenderer.invoke('dbMulti:deleteInvoicePayment', invoiceId, paymentId),
+
     // Notes
     saveNote: (invoiceId, noteText) => ipcRenderer.invoke('dbMulti:saveNote', invoiceId, noteText),
     getNote: (invoiceId) => ipcRenderer.invoke('dbMulti:getNote', invoiceId),
@@ -227,7 +252,71 @@ contextBridge.exposeInMainWorld('electron', {
 
     // Validation & Users
     getPendingInvoices: () => ipcRenderer.invoke('api:invoices:getPending', 'MULTI'),
-    validateInvoice: (id, status) => ipcRenderer.invoke('api:invoices:validate', id, status),
+    validateInvoice: (id, status, userEmail) => ipcRenderer.invoke('api:invoices:validate', id, status, userEmail),
+    getUsers: () => ipcRenderer.invoke('users:getAll'),
+    updateUserPermissions: (id, canAutoValidate) => ipcRenderer.invoke('users:updatePermissions', id, canAutoValidate)
+  },
+
+  // Database API for CAP NORD CHANTIERS (same features as MULTI, company_code 'CAPNORD')
+  dbCapNord: {
+    // Clients
+    searchClients: (query) => ipcRenderer.invoke('dbCapNord:searchClients', query),
+    getAllClients: () => ipcRenderer.invoke('dbCapNord:getAllClients'),
+    deleteClient: (clientId) => ipcRenderer.invoke('dbCapNord:deleteClient', clientId),
+
+    // Invoices
+    createInvoice: (data) => ipcRenderer.invoke('dbCapNord:createInvoice', data),
+    getInvoiceById: (id, userEmail) => ipcRenderer.invoke('dbCapNord:getInvoice', id, userEmail),
+    getAllInvoices: (companyCode) => ipcRenderer.invoke('dbCapNord:getAllInvoices', companyCode),
+    updateInvoice: (id, data) => ipcRenderer.invoke('dbCapNord:updateInvoice', id, data),
+    deleteInvoice: (id) => ipcRenderer.invoke('dbCapNord:deleteInvoice', id),
+    getNextInvoiceNumber: (companyCode, documentType, year) =>
+      ipcRenderer.invoke('dbCapNord:getNextInvoiceNumber', companyCode, documentType, year),
+
+    // Attachments
+    addAttachment: (invoiceId, filename, fileType, fileData, filePath, fileSize) =>
+      ipcRenderer.invoke('dbCapNord:addAttachment', invoiceId, filename, fileType, fileData, filePath, fileSize),
+    getAttachment: (id) => ipcRenderer.invoke('dbCapNord:getAttachment', id),
+    deleteAttachment: (id) => ipcRenderer.invoke('dbCapNord:deleteAttachment', id),
+    getAttachmentsByInvoice: (invoiceId) => ipcRenderer.invoke('dbCapNord:getAttachmentsByInvoice', invoiceId),
+
+    // CAP NORD Order Prefixes
+    getCapNordOrderPrefixes: () => ipcRenderer.invoke('dbCapNord:capnordOrderPrefixes:getAll'),
+    addCapNordOrderPrefix: (prefix) => ipcRenderer.invoke('dbCapNord:capnordOrderPrefixes:add', prefix),
+    deleteCapNordOrderPrefix: (prefix) => ipcRenderer.invoke('dbCapNord:capnordOrderPrefixes:delete', prefix),
+
+    // CAP NORD Missing Numbers
+    getCapNordMissingNumbers: (year) => ipcRenderer.invoke('dbCapNord:getMissingNumbers', year),
+    getCapNordMissingDevisNumbers: (year) => ipcRenderer.invoke('dbCapNord:getMissingDevisNumbers', year),
+
+    // Invoice Metadata (featured & private notes)
+    updateInvoiceMetadata: (id, metadata) => ipcRenderer.invoke('dbCapNord:updateInvoiceMetadata', id, metadata),
+
+    // Partial Payments
+    getInvoicePayments: (invoiceId) => ipcRenderer.invoke('dbCapNord:getInvoicePayments', invoiceId),
+    addInvoicePayment: (invoiceId, paymentData) => ipcRenderer.invoke('dbCapNord:addInvoicePayment', invoiceId, paymentData),
+    deleteInvoicePayment: (invoiceId, paymentId) => ipcRenderer.invoke('dbCapNord:deleteInvoicePayment', invoiceId, paymentId),
+
+    // Notes
+    saveNote: (invoiceId, noteText) => ipcRenderer.invoke('dbCapNord:saveNote', invoiceId, noteText),
+    getNote: (invoiceId) => ipcRenderer.invoke('dbCapNord:getNote', invoiceId),
+    deleteNote: (invoiceId) => ipcRenderer.invoke('dbCapNord:deleteNote', invoiceId),
+
+    // Audit Log
+    getAuditLog: (invoiceId) => ipcRenderer.invoke('dbCapNord:getAuditLog', invoiceId),
+    addAuditLog: (invoiceId, action, userId, userName, userEmail, changes) =>
+      ipcRenderer.invoke('dbCapNord:auditLog:add', invoiceId, action, userId, userName, userEmail, changes),
+
+    // Backup & Restore
+    exportDatabase: () => ipcRenderer.invoke('db:capnord:backup:export'),
+    importDatabase: () => ipcRenderer.invoke('db:capnord:backup:import'),
+
+    // Delete all data
+    deleteAllData: () => ipcRenderer.invoke('dbCapNord:deleteAllData'),
+
+    // Validation & Users
+    getPendingInvoices: () => ipcRenderer.invoke('api:invoices:getPending', 'CAPNORD'),
+    validateInvoice: (id, status, userEmail) => ipcRenderer.invoke('api:invoices:validate', id, status, userEmail),
     getUsers: () => ipcRenderer.invoke('users:getAll'),
     updateUserPermissions: (id, canAutoValidate) => ipcRenderer.invoke('users:updatePermissions', id, canAutoValidate)
   },
@@ -336,6 +425,47 @@ contextBridge.exposeInMainWorld('electron', {
     savePdfSettings: (percentage, productNames) => ipcRenderer.invoke('db:benali:pdfSettings:save', percentage, productNames)
   },
 
+  // Dynamic Company API (works with ANY company code - for new PDF companies)
+  dbDynamic: {
+    // Devis Numbers
+    checkDevisExists: (companyCode, devisNumber, year) => ipcRenderer.invoke('db:dynamic:devis:exists', companyCode, devisNumber, year),
+    addDevisNumber: (companyCode, devisNumber, year) => ipcRenderer.invoke('db:dynamic:devis:add', companyCode, devisNumber, year),
+    getAllDevis: (companyCode) => ipcRenderer.invoke('db:dynamic:devis:getAll', companyCode),
+    getLastDevisNumber: (companyCode, year) => ipcRenderer.invoke('db:dynamic:devis:getLast', companyCode, year),
+    getMaxDevisNumber: (companyCode, year) => ipcRenderer.invoke('db:dynamic:devis:getMax', companyCode, year),
+    deleteDevisNumber: (companyCode, devisNumber, year) => ipcRenderer.invoke('db:dynamic:devis:delete', companyCode, devisNumber, year),
+
+    // PDF Files
+    savePdfPath: (companyCode, devisNumber, year, filePath, createdBy) => ipcRenderer.invoke('db:dynamic:pdf:savePath', companyCode, devisNumber, year, filePath, createdBy),
+    getPdfPath: (companyCode, devisNumber, year) => ipcRenderer.invoke('db:dynamic:pdf:getPath', companyCode, devisNumber, year),
+    uploadPdf: (companyCode, pdfBlob, filename) => ipcRenderer.invoke('db:dynamic:pdf:upload', companyCode, pdfBlob, filename),
+
+    // PDF Settings
+    getPdfSettings: (companyCode) => ipcRenderer.invoke('db:dynamic:pdfSettings:get', companyCode),
+    savePdfSettings: (companyCode, percentage, productNames) => ipcRenderer.invoke('db:dynamic:pdfSettings:save', companyCode, percentage, productNames),
+
+    // Devis Data (full devis/facture data with products)
+    getDevisData: (companyCode, year) => ipcRenderer.invoke('db:dynamic:devisData:getAll', companyCode, year),
+    getDevisDataByNumber: (companyCode, number, year) => ipcRenderer.invoke('db:dynamic:devisData:getByNumber', companyCode, number, year),
+    saveDevisData: (companyCode, data) => ipcRenderer.invoke('db:dynamic:devisData:save', companyCode, data),
+    deleteDevisData: (companyCode, id) => ipcRenderer.invoke('db:dynamic:devisData:delete', companyCode, id)
+  },
+
+  // PDF Companies (Online company management)
+  pdfCompanies: {
+    getAll: () => ipcRenderer.invoke('db:pdfCompanies:getAll'),
+    get: (code) => ipcRenderer.invoke('db:pdfCompanies:get', code),
+    create: (companyData) => ipcRenderer.invoke('db:pdfCompanies:create', companyData),
+    update: (code, companyData) => ipcRenderer.invoke('db:pdfCompanies:update', code, companyData),
+    delete: (code) => ipcRenderer.invoke('db:pdfCompanies:delete', code)
+  },
+
+  // Company PDF Text (Header/Footer editor)
+  pdfText: {
+    get: (companyCode) => ipcRenderer.invoke('pdfText:get', companyCode),
+    save: (companyCode, data) => ipcRenderer.invoke('pdfText:save', companyCode, data)
+  },
+
   // PDF Files API
   pdf: {
     savePdf: (pdfData, company, devisNumber, createdBy) => ipcRenderer.invoke('pdf:savePdf', pdfData, company, devisNumber, createdBy),
@@ -343,17 +473,18 @@ contextBridge.exposeInMainWorld('electron', {
     openPdf: (filePath) => ipcRenderer.invoke('pdf:openPdf', filePath),
     deletePdf: (filePath) => ipcRenderer.invoke('pdf:deletePdf', filePath),
     exportAll: (company, userCompany) => ipcRenderer.invoke('pdf:exportAll', company, userCompany),
-    importAll: (company) => ipcRenderer.invoke('pdf:importAll', company),
-    exportEverything: () => ipcRenderer.invoke('pdf:exportEverything'),
-    importEverything: () => ipcRenderer.invoke('pdf:importEverything')
+    importAll: (company) => ipcRenderer.invoke('pdf:importAll', company)
   },
 
   // Attachments Storage API
   attachments: {
     save: (params) => ipcRenderer.invoke('attachment:save', params),
     open: (filePath) => ipcRenderer.invoke('attachment:open', filePath),
+    openUrl: (url) => ipcRenderer.invoke('attachment:openUrl', url),
     delete: (filePath) => ipcRenderer.invoke('attachment:delete', filePath),
-    migrate: (company) => ipcRenderer.invoke('attachment:migrate', company)
+    migrate: (company) => ipcRenderer.invoke('attachment:migrate', company),
+    uploadToServer: (params) => ipcRenderer.invoke('attachment:uploadToServer', params),
+    migrateToServer: (params) => ipcRenderer.invoke('attachment:migrateToServer', params)
   },
 
   // Asset loading
@@ -371,6 +502,16 @@ contextBridge.exposeInMainWorld('electron', {
     onUpdateAvailable: (callback) => ipcRenderer.on('update-available', (event, info) => callback(info)),
     onDownloadProgress: (callback) => ipcRenderer.on('download-progress', (event, percent) => callback(percent)),
     onUpdateDownloaded: (callback) => ipcRenderer.on('update-downloaded', (event, info) => callback(info))
+  },
+
+  // Schema Import
+  schema: {
+    import: (filePath) => ipcRenderer.invoke('schema:import', filePath)
+  },
+
+  // Excel Export
+  excel: {
+    exportInvoices: (invoices, companyCode) => ipcRenderer.invoke('excel:exportInvoices', invoices, companyCode)
   },
 
   // Add your API methods here

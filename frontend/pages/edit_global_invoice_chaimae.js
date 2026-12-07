@@ -1,4 +1,12 @@
 // Edit Global Invoice Page - Chaimae Company
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatGlobalChaimae(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 function EditGlobalInvoiceChaimaePage() {
     return `
         <div class="desktop-app">
@@ -364,7 +372,7 @@ window.initEditGlobalInvoiceChaimaePage = async function () {
         document.getElementById('clientNomEditGlobal').value = currentInvoiceEdit.client_nom;
         document.getElementById('clientICEEditGlobal').value = currentInvoiceEdit.client_ice;
         document.getElementById('documentNumeroEditGlobal').value = currentInvoiceEdit.document_numero;
-        document.getElementById('documentDateEditGlobal').value = currentInvoiceEdit.document_date;
+        document.getElementById('documentDateEditGlobal').value = window.safeDateString ? window.safeDateString(currentInvoiceEdit.document_date) : (currentInvoiceEdit.document_date ? currentInvoiceEdit.document_date.split('T')[0] : '');
         document.getElementById('tvaRateEditGlobal').value = currentInvoiceEdit.tva_rate;
 
         // Display current bons
@@ -396,7 +404,7 @@ function displayCurrentBonsEdit() {
     tbody.innerHTML = currentBonsEdit.map((bon, index) => {
         const bonNumero = bon.document_numero_bl || bon.document_numero || '-';
         const bonCommande = bon.document_numero_commande || '-';
-        const bonDate = new Date(bon.document_date).toLocaleDateString('fr-FR');
+        const bonDate = (window.safeParseDate||function(d){return new Date(d)})(bon.document_date).toLocaleDateString('fr-FR');
         const bonTotal = formatNumberEdit(bon.total_ttc || 0);
 
         const bgColor = index % 2 === 0 ? '#252526' : '#2d2d30';
@@ -453,7 +461,7 @@ window.loadAvailableBonsEdit = async function () {
             tbody.innerHTML = availableBonsEdit.map((bon, index) => {
                 const bonNumero = bon.document_numero_bl || bon.document_numero || '-';
                 const bonCommande = bon.document_numero_commande || '-';
-                const bonDate = new Date(bon.document_date).toLocaleDateString('fr-FR');
+                const bonDate = (window.safeParseDate||function(d){return new Date(d)})(bon.document_date).toLocaleDateString('fr-FR');
                 const bonTotal = formatNumberEdit(bon.total_ttc || 0);
 
                 const bgColor = index % 2 === 0 ? '#252526' : '#2d2d30';
@@ -515,7 +523,7 @@ window.calculateTotalsEdit = function () {
     selectedCurrentBonIds.forEach(bonId => {
         const bon = currentBonsEdit.find(b => b.id === bonId);
         if (bon) {
-            totalHT += bon.total_ht || 0;
+            totalHT += parseFloat(bon.total_ht) || 0;
         }
     });
 
@@ -523,7 +531,7 @@ window.calculateTotalsEdit = function () {
     selectedAvailableBonIds.forEach(bonId => {
         const bon = availableBonsEdit.find(b => b.id === bonId);
         if (bon) {
-            totalHT += bon.total_ht || 0;
+            totalHT += parseFloat(bon.total_ht) || 0;
         }
     });
 
@@ -733,7 +741,7 @@ window.formatBonNumeroWithPrefixEdit = function (input) {
 window.showAddManualBonForm = function () {
     document.getElementById('manualBonForm').style.display = 'block';
     // Set today's date as default
-    const today = new Date().toISOString().split('T')[0];
+    const today = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
     document.getElementById('manualBonDate').value = today;
 }
 
@@ -765,7 +773,7 @@ window.addManualProductRow = function () {
                    style="width: 100%; padding: 0.5rem; background: #3e3e42; border: 1px solid #555; color: #fff; border-radius: 4px; font-size: 0.85rem;">
         </td>
         <td style="padding: 0.75rem;">
-            <input type="number" class="manual-product-price" placeholder="0.00" step="0.01" min="0"
+            <input type="number" class="manual-product-price" placeholder="0.00" step="any" min="0"
                    oninput="calculateManualProductTotal(this)"
                    style="width: 100%; padding: 0.5rem; background: #3e3e42; border: 1px solid #555; color: #fff; border-radius: 4px; font-size: 0.85rem;">
         </td>
@@ -801,7 +809,7 @@ window.calculateManualProductTotal = function (input) {
     const price = parseFloat(row.querySelector('.manual-product-price').value) || 0;
     const total = quantity * price;
 
-    row.querySelector('.manual-product-total').textContent = total.toFixed(2) + ' DH';
+    row.querySelector('.manual-product-total').textContent = smartFormatGlobalChaimae(total) + ' DH';
     calculateManualBonTotal();
 }
 
@@ -998,6 +1006,7 @@ async function handleFormSubmitEdit(e) {
         for (const manualBon of manualBons) {
             console.log('💾 [SAVE] Saving manual bon:', manualBon.document_numero_bl);
 
+            const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
             const bonData = {
                 client: {
                     nom: currentInvoiceEdit.client_nom,
@@ -1006,12 +1015,15 @@ async function handleFormSubmitEdit(e) {
                 document: {
                     type: 'bon_livraison',
                     date: manualBon.document_date,
-                    numero: manualBon.document_numero_bl, // For bon_livraison, this goes to document_numero
-                    numero_BL: manualBon.document_numero_bl, // This should go to document_numero_bl
+                    numero: manualBon.document_numero_bl,
+                    numero_BL: manualBon.document_numero_bl,
                     numero_devis: null,
                     numero_Order: null,
                     bon_de_livraison: null,
-                    numero_commande: manualBon.document_numero_commande === '-' ? null : manualBon.document_numero_commande
+                    numero_commande: manualBon.document_numero_commande === '-' ? null : manualBon.document_numero_commande,
+                    created_by_user_id: currentUser.id || null,
+                    created_by_user_name: currentUser.name || null,
+                    created_by_user_email: currentUser.email || null
                 },
                 products: manualBon.products || [],
                 totals: {
@@ -1069,6 +1081,39 @@ async function handleFormSubmitEdit(e) {
         const montantTVAText = document.getElementById('montantTVAEditGlobal').textContent.replace(/\s/g, '').replace('DH', '').replace(',', '.');
         const totalTTCText = document.getElementById('totalTTCEditGlobal').textContent.replace(/\s/g, '').replace('DH', '').replace(',', '.');
 
+        // Build snapshot of selected bons (current + available)
+        const bonsSnapshot = [];
+        selectedCurrentBonIds.forEach(bonId => {
+            const bon = currentBonsEdit.find(b => b.id === bonId);
+            if (bon) {
+                bonsSnapshot.push({
+                    id: bon.id,
+                    document_numero: bon.document_numero || null,
+                    document_numero_bl: bon.document_numero_bl || null,
+                    document_numero_commande: bon.document_numero_commande || null,
+                    document_date: bon.document_date || null,
+                    total_ht: parseFloat(bon.total_ht) || 0,
+                    total_ttc: parseFloat(bon.total_ttc) || 0,
+                    client_nom: bon.client_nom || currentInvoiceEdit.client_nom
+                });
+            }
+        });
+        selectedAvailableBonIds.forEach(bonId => {
+            const bon = availableBonsEdit.find(b => b.id === bonId);
+            if (bon) {
+                bonsSnapshot.push({
+                    id: bon.id,
+                    document_numero: bon.document_numero || null,
+                    document_numero_bl: bon.document_numero_bl || null,
+                    document_numero_commande: bon.document_numero_commande || null,
+                    document_date: bon.document_date || null,
+                    total_ht: parseFloat(bon.total_ht) || 0,
+                    total_ttc: parseFloat(bon.total_ttc) || 0,
+                    client_nom: bon.client_nom || currentInvoiceEdit.client_nom
+                });
+            }
+        });
+
         const formData = {
             document_numero: document.getElementById('documentNumeroEditGlobal').value,
             document_date: document.getElementById('documentDateEditGlobal').value,
@@ -1076,7 +1121,8 @@ async function handleFormSubmitEdit(e) {
             tva_rate: parseFloat(document.getElementById('tvaRateEditGlobal').value),
             montant_tva: parseFloat(montantTVAText),
             total_ttc: parseFloat(totalTTCText),
-            bon_livraison_ids: allSelectedBonIds
+            bon_livraison_ids: allSelectedBonIds,
+            bons_snapshot: bonsSnapshot
         };
 
         console.log('📤 [EDIT SUBMIT] Updating global invoice ID:', currentInvoiceEdit.id);

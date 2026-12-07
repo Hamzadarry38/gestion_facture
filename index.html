@@ -21,6 +21,30 @@
     <!-- Version Badge (Bottom Left) -->
     <div class="app-version" id="appVersion"></div>
 
+    <!-- Global Date Helper (fixes timezone -1 day bug) -->
+    <script>
+        window.safeParseDate = function(dateStr) {
+            if (!dateStr) return new Date();
+            var s = String(dateStr).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(s + 'T12:00:00');
+            if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return new Date(s.split('T')[0] + 'T12:00:00');
+            return new Date(s);
+        };
+        window.todayDateString = function() {
+            var d = new Date();
+            return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+        };
+        window.safeDateString = function(dateStr) {
+            if (!dateStr) return '';
+            var s = String(dateStr).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.split('T')[0];
+            var d = new Date(s);
+            if (isNaN(d.getTime())) return '';
+            return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+        };
+    </script>
+
     <!-- PDF Libraries -->
     <script src="frontend/scripts/jspdf.umd.min.js"></script>
 
@@ -154,6 +178,7 @@
     </script>
 
     <!-- Pages -->
+    <script src="frontend/pages/multiselect_filter.js"></script>
     <script src="frontend/pages/login.js"></script>
     <script src="frontend/pages/register.js"></script>
     <script src="frontend/pages/company-select.js"></script>
@@ -173,13 +198,13 @@
     <script src="frontend/pages/situation_annuelle_chaimae.js"></script>
     <script src="frontend/pages/create_global_invoice_chaimae.js"></script>
     <script src="frontend/pages/edit_global_invoice_chaimae.js"></script>
-    <script src="frontend/pages/profile.js"></script>
-    <script src="frontend/pages/settings.js"></script>
     <script src="frontend/pages/dashboard-multi.js"></script>
     <script src="frontend/pages/create-data-multi.js"></script>
     <script src="frontend/pages/view-data-multi.js"></script>
     <script src="frontend/pages/create_invoice_multi.js"></script>
     <script src="frontend/pages/create_invoice_multi_helpers.js"></script>
+    <script src="frontend/pages/payment_modal.js"></script>
+    <script src="frontend/pages/pdf_text_editor.js"></script>
     <script src="frontend/pages/invoices_list_multi.js"></script>
     <script src="frontend/pages/invoices_list_multi_helpers.js"></script>
     <script src="frontend/pages/pdf_helpers_multi.js"></script>
@@ -189,12 +214,25 @@
     <script src="frontend/pages/edit_invoice_chaimae.js"></script>
     <script src="frontend/pages/situation_mensuelle_multi.js"></script>
     <script src="frontend/pages/situation_annuelle_multi.js"></script>
+    <!-- CAP NORD CHANTIERS -->
+    <script src="frontend/pages/year-selector-capnord.js"></script>
+    <script src="frontend/pages/dashboard-capnord.js"></script>
+    <script src="frontend/pages/create_invoice_capnord.js"></script>
+    <script src="frontend/pages/create_invoice_capnord_helpers.js"></script>
+    <script src="frontend/pages/invoices_list_capnord.js"></script>
+    <script src="frontend/pages/invoices_list_capnord_helpers.js"></script>
+    <script src="frontend/pages/pdf_helpers_capnord.js"></script>
+    <script src="frontend/pages/edit_invoice_capnord.js"></script>
+    <script src="frontend/pages/situation_mensuelle_capnord.js"></script>
+    <script src="frontend/pages/situation_annuelle_capnord.js"></script>
     <script src="frontend/pages/skm_pdf_generator.js"></script>
     <script src="frontend/pages/saaiss_pdf_generator.js"></script>
     <script src="frontend/pages/multi_skm_pdf_generator.js"></script>
     <script src="frontend/pages/multi_saaiss_pdf_generator.js"></script>
     <script src="frontend/pages/unified_company_pdf_generator.js"></script>
     <script src="frontend/pages/pdf_manager.js"></script>
+    <script src="frontend/pages/pdf_settings.js"></script>
+    <script src="frontend/pages/pdf_files.js"></script>
 
     <!-- Initialize App -->
     <script>
@@ -214,17 +252,23 @@
         router.addRoute('/test-data-generator', TestDataGeneratorPage);
         router.addRoute('/create-global-invoice-chaimae', CreateGlobalInvoiceChaimaePage);
         router.addRoute('/edit-global-invoice-chaimae', EditGlobalInvoiceChaimaePage);
-        router.addRoute('/profile', ProfilePage);
-        router.addRoute('/settings', SettingsPage);
         router.addRoute('/dashboard-multi', DashboardMultiPage);
         router.addRoute('/create-data-multi', CreateDataMultiPage);
         router.addRoute('/view-data-multi', ViewDataMultiPage);
         router.addRoute('/create-invoice-multi', CreateInvoiceMultiPage);
         router.addRoute('/invoices-list-multi', InvoicesListMultiPage);
         router.addRoute('/edit-invoice-multi', EditInvoiceMultiPage);
+        router.addRoute('/year-selector-capnord', YearSelectorCapNordPage);
+        router.addRoute('/dashboard-capnord', DashboardCapNordPage);
+        router.addRoute('/create-invoice-capnord', CreateInvoiceCapNordPage);
+        router.addRoute('/invoices-list-capnord', InvoicesListCapNordPage);
+        router.addRoute('/edit-invoice-capnord', EditInvoiceCapNordPage);
         router.addRoute('/edit-invoice-mry', EditInvoiceMRYPage);
         router.addRoute('/edit-invoice-simple-mry', EditInvoiceSimpleMRYPage);
         router.addRoute('/edit-invoice-chaimae', EditInvoiceChaimaePage);
+        router.addRoute('/pdf-settings', PDFFilesPage);
+        router.addRoute('/pdf-files', PDFFilesPage);
+        router.addRoute('/pdf-text-editor', () => '<div id="pdfTextEditorContainer"></div>');
 
         // Start router
         router.init();

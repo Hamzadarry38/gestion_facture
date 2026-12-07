@@ -150,6 +150,40 @@ class Router {
                 console.error('❌ Router: initEditInvoiceMultiPage function not found!');
             }
             
+            // CAP NORD CHANTIERS
+            if (path === '/year-selector-capnord' && typeof window.loadYearSelectorCapNord === 'function') {
+                console.log('✅ Router: Calling loadYearSelectorCapNord');
+                window.loadYearSelectorCapNord();
+            } else if (path === '/year-selector-capnord') {
+                console.error('❌ Router: loadYearSelectorCapNord function not found!');
+            }
+
+            if (path === '/dashboard-capnord' && typeof initDashboardCapNordPage === 'function') {
+                console.log('✅ Router: Calling initDashboardCapNordPage');
+                initDashboardCapNordPage();
+            }
+
+            if (path === '/create-invoice-capnord' && typeof window.initCreateInvoiceCapNordPage === 'function') {
+                console.log('✅ Router: Calling initCreateInvoiceCapNordPage');
+                window.initCreateInvoiceCapNordPage();
+            } else if (path === '/create-invoice-capnord') {
+                console.error('❌ Router: initCreateInvoiceCapNordPage function not found!');
+            }
+
+            if (path === '/invoices-list-capnord' && typeof window.initInvoicesListCapNordPage === 'function') {
+                console.log('✅ Router: Calling initInvoicesListCapNordPage');
+                window.initInvoicesListCapNordPage();
+            } else if (path === '/invoices-list-capnord') {
+                console.error('❌ Router: initInvoicesListCapNordPage function not found!');
+            }
+
+            if (path === '/edit-invoice-capnord' && typeof window.initEditInvoiceCapNordPage === 'function') {
+                console.log('✅ Router: Calling initEditInvoiceCapNordPage');
+                window.initEditInvoiceCapNordPage();
+            } else if (path === '/edit-invoice-capnord') {
+                console.error('❌ Router: initEditInvoiceCapNordPage function not found!');
+            }
+
             if (path === '/edit-invoice-mry' && typeof window.initEditInvoiceMRYPage === 'function') {
                 console.log('✅ Router: Calling initEditInvoiceMRYPage');
                 window.initEditInvoiceMRYPage();
@@ -170,6 +204,21 @@ class Router {
             } else if (path === '/edit-invoice-chaimae') {
                 console.error('❌ Router: initEditInvoiceChaimaePage function not found!');
             }
+            
+            if ((path === '/pdf-settings' || path === '/pdf-files') && typeof window.initPdfFilesPage === 'function') {
+                console.log('✅ Router: Calling initPdfFilesPage for unified PDF page');
+                window.initPdfFilesPage();
+            }
+            
+            if (path === '/pdf-text-editor' && typeof window.renderPdfTextEditor === 'function') {
+                console.log('✅ Router: Calling renderPdfTextEditor');
+                const container = document.getElementById('pdfTextEditorContainer');
+                if (container) {
+                    window.renderPdfTextEditor(container);
+                } else {
+                    console.error('❌ Router: pdfTextEditorContainer not found!');
+                }
+            }
         } else {
             console.error(`❌ Route ${path} not found`);
             console.log('Available routes:', Object.keys(this.routes));
@@ -187,6 +236,11 @@ class Router {
             }
         });
 
+        // Always clear session on startup to force login
+        localStorage.removeItem('isAuthenticated');
+        localStorage.removeItem('selectedCompany');
+        localStorage.removeItem('user');
+
         // Check if any users exist in the database
         try {
             const result = await window.electron.users.hasUsers();
@@ -201,30 +255,8 @@ class Router {
             console.error('Error checking users:', error);
         }
 
-        // Check if user is already logged in
-        const isAuthenticated = localStorage.getItem('isAuthenticated');
-        const selectedCompanyStrClean = localStorage.getItem('selectedCompany');
-        
-        if (isAuthenticated === 'true') {
-            if (selectedCompanyStrClean) {
-                // User is logged in and has selected company -> go to company dashboard
-                const company = JSON.parse(selectedCompanyStrClean);
-                const route = company.route || '/company-select';
-                // Verify the route exists before navigating
-                if (this.routes[route]) {
-                    this.navigate(route);
-                } else {
-                    console.warn('⚠️ Route not found, redirecting to company select');
-                    this.navigate('/company-select');
-                }
-            } else {
-                // User is logged in but hasn't selected company -> go to company select
-                this.navigate('/company-select');
-            }
-        } else {
-            // User is not logged in -> go to login
-            this.navigate('/login');
-        }
+        // Always go to login on startup
+        this.navigate('/login');
     }
 }
 

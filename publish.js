@@ -14,6 +14,7 @@ if (!tokenMatch) {
     process.exit(1);
 }
 
+
 const token = tokenMatch[1].trim();
 
 // Read package.json to get version
@@ -29,6 +30,12 @@ console.log('✅ GH_TOKEN loaded from .env');
 console.log('📦 Version:', version);
 console.log('\n🔄 Step 1: Committing and pushing changes to GitHub...\n');
 
+// The code must be pushed before the installer is published: stop if this folder is not a git checkout
+if (!fs.existsSync(path.join(__dirname, '.git'))) {
+    console.error('❌ This folder is not linked to GitHub (no .git folder). Nothing was pushed, so nothing is published.');
+    process.exit(1);
+}
+
 // Check if there are changes to commit
 try {
     const status = execSync('git status --porcelain', { encoding: 'utf8' });
@@ -43,16 +50,38 @@ try {
         const commitMessage = `Release v${version}`;
         execSync(`git commit -m "${commitMessage}"`, { stdio: 'inherit' });
         
-        // Push to GitHub
+        // Create git tag for this version
+        try {
+            execSync(`git tag -f v${version}`, { stdio: 'inherit' });
+            console.log(`🏷️  Tag v${version} created`);
+        } catch (tagError) {
+            console.log('⚠️  Tag creation warning (may already exist)');
+        }
+
+        // Push to GitHub (code + tags)
         console.log('\n📤 Pushing to GitHub...');
         execSync('git push', { stdio: 'inherit' });
+        execSync('git push --tags -f', { stdio: 'inherit' });
         
-        console.log('✅ Changes pushed successfully!\n');
+        console.log('✅ Changes and tags pushed successfully!\n');
     } else {
-        console.log('✅ No changes to commit, repository is up to date.\n');
+        console.log('✅ No changes to commit, repository is up to date.');
+        
+        // Still create/update tag for this version
+        try {
+            execSync(`git tag -f v${version}`, { stdio: 'inherit' });
+            console.log(`🏷️  Tag v${version} created`);
+            execSync('git push --tags -f', { stdio: 'inherit' });
+            console.log('✅ Tags pushed successfully!\n');
+        } catch (tagError) {
+            console.error('❌ Tag push failed: the release is NOT published.');
+            process.exit(1);
+        }
     }
 } catch (gitError) {
-    console.log('⚠️  Git operation completed (may have warnings)\n');
+    // Never publish the installer when the code did not reach GitHub
+    console.error('❌ Git commit/push failed: the release is NOT published.', gitError.message);
+    process.exit(1);
 }
 
 console.log('🚀 Step 2: Building and publishing with electron-builder...\n');

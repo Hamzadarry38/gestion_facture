@@ -63,32 +63,32 @@ function DashboardChaimaePage() {
                         </div>
                         <div class="option-arrow">→</div>
                     </div>
-                    <div class="option-card" onclick="openPdfManagerChaimae('skm')">
-                        <div class="option-icon">📁</div>
-                        <div class="option-info">
-                            <h2>Fichiers PDF - SMART SERVICES</h2>
-                            <p>Afficher tous les fichiers PDF sauvegardés pour SMART SERVICES</p>
-                        </div>
-                        <div class="option-arrow">→</div>
-                    </div>
 
-                    <div class="option-card" onclick="openPdfManagerChaimae('saaiss')">
-                        <div class="option-icon">📁</div>
+                    ${(user.email === 'redouanerrebbahi99@gmail.com' || user.can_auto_validate === true) ? `
+                    <div class="option-card" onclick="router.navigate('/pdf-text-editor')">
+                        <div class="option-icon">✏️</div>
                         <div class="option-info">
-                            <h2>Fichiers PDF - MSH3 SERVICES</h2>
-                            <p>Afficher tous les fichiers PDF sauvegardés pour MSH3 SERVICES</p>
+                            <h2>Modifier les textes PDF</h2>
+                            <p>Modifier le header et footer des fichiers PDF</p>
                         </div>
                         <div class="option-arrow">→</div>
-                    </div>
+                    </div>` : ''}
 
-                    <div class="option-card" onclick="openPdfManagerChaimae('benali')">
-                        <div class="option-icon">📁</div>
-                        <div class="option-info">
-                            <h2>Fichiers PDF - BEN ALI</h2>
-                            <p>Afficher tous les fichiers PDF sauvegardés pour BEN ALI</p>
-                        </div>
-                        <div class="option-arrow">→</div>
-                    </div>
+                    ${(window.getEnabledCompanies ? window.getEnabledCompanies() : [
+                        { code: 'SKM', name: 'SMART SERVICES' },
+                        { code: 'SAAISS', name: 'MSH3 SERVICES' },
+                        { code: 'BENALI', name: 'BEN ALI' }
+                    ]).map(c => {
+                        const name = window.getPdfCompanyName ? window.getPdfCompanyName(c.code) : c.name;
+                        return `<div class="option-card" onclick="openPdfManagerChaimae('${c.code.toLowerCase()}')">
+                            <div class="option-icon">📁</div>
+                            <div class="option-info">
+                                <h2>Fichiers PDF - ${name}</h2>
+                                <p>Afficher tous les fichiers PDF sauvegardés pour ${name}</p>
+                            </div>
+                            <div class="option-arrow">→</div>
+                        </div>`;
+                    }).join('')}
                 </div>
 
                 <div class="dashboard-footer">
@@ -170,10 +170,8 @@ window.deleteAllDataChaimae = async function () {
 };
 
 window.openPdfManagerChaimae = function (type) {
-    let folder = 'chaimae';
-    if (type === 'skm') folder = 'chaimae_skm';
-    if (type === 'saaiss') folder = 'chaimae_saaiss';
-    if (type === 'benali') folder = 'chaimae_benali';
+    let folder = type ? 'chaimae_' + type : 'chaimae';
+    console.log('📁 [CHAIMAE] Opening PDF Manager for folder:', folder, '(type:', type, ')');
 
     if (typeof window.showPdfManager === 'function') {
         window.showPdfManager(folder);

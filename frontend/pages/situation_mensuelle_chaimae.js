@@ -1,6 +1,13 @@
 // Situation Mensuelle - Monthly Report Generator for CHAIMAE
 // This file handles the generation of monthly situation reports for clients
 
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatChaimae(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 // Show Situation Mensuelle Modal
 window.showSituationMensuelleModal = async function () {
     try {
@@ -171,8 +178,8 @@ window.showSituationMensuelleModal = async function () {
             } else {
                 const searchTerm = query.toLowerCase().trim();
                 situationFilteredClients = clients.filter(client =>
-                    client.nom.toLowerCase().includes(searchTerm) ||
-                    client.ice.toLowerCase().includes(searchTerm)
+                    (client.nom || '').toLowerCase().includes(searchTerm) ||
+                    (client.ice || '').toLowerCase().includes(searchTerm)
                 );
             }
             displaySituationClientsList();
@@ -407,7 +414,7 @@ function formatAmount(amount) {
 }
 
 // Add header to PDF page
-function addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenColor) {
+function addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenColor, pdfText) {
     // Logo
     try {
         const logoImg = document.querySelector('img[src*="chaimae.png"]') ||
@@ -424,14 +431,14 @@ function addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenCo
     doc.setFontSize(18);
     doc.setTextColor(...blueColor);
     doc.setFont(undefined, 'bold');
-    doc.text('CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
+    doc.text((pdfText && pdfText.company_name) || 'CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
 
     doc.setFontSize(10);
     doc.setFont(undefined, 'normal');
     doc.setTextColor(0, 0, 0);
-    doc.text('Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
-    doc.text('RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
-    doc.text('ICE : 001544861000014', 105, 37, { align: 'center' });
+    doc.text((pdfText && pdfText.header_line1) || 'Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
+    doc.text((pdfText && pdfText.header_line2) || 'RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
+    doc.text((pdfText && pdfText.header_line3) || 'ICE : 001544861000014', 105, 37, { align: 'center' });
 
     // Client Info
     doc.setFontSize(11);
@@ -464,14 +471,14 @@ function addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenCo
 }
 
 // Add footer to PDF page
-function addFooterToPDF(doc, pageNumber, totalPages) {
+function addFooterToPDF(doc, pageNumber, totalPages, pdfText) {
     doc.setTextColor(0, 0, 0);
     doc.setFontSize(7);
     doc.setFont(undefined, 'normal');
-    doc.text('RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANQ', 15, 275);
-    doc.text('Email: errbahiabderrahim@gmail.com', 15, 279);
-    doc.text('ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
-    doc.text('Tel: +212 661 307 323', 15, 287);
+    doc.text((pdfText && pdfText.footer_line1) || 'RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANK', 15, 275);
+    doc.text((pdfText && pdfText.footer_line2) || 'Email: errbahiabderrahim@gmail.com', 15, 279);
+    doc.text((pdfText && pdfText.footer_line3) || 'ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
+    doc.text((pdfText && pdfText.footer_line4) || 'Tel: +212 661 307 323', 15, 287);
 
     // Page numbering
     if (pageNumber && totalPages) {
@@ -697,7 +704,7 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
         }
 
         let allInvoices = invoicesResult.data.filter(inv => {
-            const invDate = new Date(inv.document_date);
+            const invDate = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date);
             return inv.client_id == clientId &&
                 invDate.getMonth() + 1 === month &&
                 invDate.getFullYear() === year;
@@ -761,14 +768,14 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
         // Sort invoices based on user selection
         allInvoices.sort((a, b) => {
             if (sortBy === 'date_asc') {
-                const dateCompare = new Date(a.document_date) - new Date(b.document_date);
+                const dateCompare = (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
                 if (dateCompare !== 0) return dateCompare;
                 // Secondary sort by invoice number if dates are equal
                 const numA = parseInt((a.document_numero || '0').replace(/\D/g, '')) || 0;
                 const numB = parseInt((b.document_numero || '0').replace(/\D/g, '')) || 0;
                 return numA - numB;
             } else if (sortBy === 'date_desc') {
-                const dateCompare = new Date(b.document_date) - new Date(a.document_date);
+                const dateCompare = (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date);
                 if (dateCompare !== 0) return dateCompare;
                 // Secondary sort by invoice number if dates are equal
                 const numA = parseInt((a.document_numero || '0').replace(/\D/g, '')) || 0;
@@ -778,12 +785,12 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
                 const amountCompare = (parseFloat(a.total_ht) || 0) - (parseFloat(b.total_ht) || 0);
                 if (amountCompare !== 0) return amountCompare;
                 // Secondary sort by date if amounts are equal
-                return new Date(a.document_date) - new Date(b.document_date);
+                return (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
             } else if (sortBy === 'amount_desc') {
                 const amountCompare = (parseFloat(b.total_ht) || 0) - (parseFloat(a.total_ht) || 0);
                 if (amountCompare !== 0) return amountCompare;
                 // Secondary sort by date if amounts are equal
-                return new Date(b.document_date) - new Date(a.document_date);
+                return (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date);
             } else if (sortBy === 'numero_asc') {
                 // Sort by document number ascending (smallest to largest)
                 // Extract number from different formats: "10/2025", "MG03/2025", "01/2025", etc.
@@ -806,7 +813,7 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
                 const numCompare = numA - numB;
                 if (numCompare !== 0) return numCompare;
                 // Secondary sort by date if numbers are equal
-                return new Date(a.document_date) - new Date(b.document_date);
+                return (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
             } else if (sortBy === 'numero_desc') {
                 // Sort by document number descending (largest to smallest)
                 // Extract number from different formats: "10/2025", "MG03/2025", "01/2025", etc.
@@ -829,7 +836,7 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
                 const numCompare = numB - numA;
                 if (numCompare !== 0) return numCompare;
                 // Secondary sort by date if numbers are equal
-                return new Date(b.document_date) - new Date(a.document_date);
+                return (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date);
             }
             return 0;
         });
@@ -850,6 +857,9 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('CHAIMAE');
+
         const blueColor = [33, 97, 140]; // #21618C
         const greenColor = [76, 175, 80]; // #4caf50
 
@@ -860,7 +870,7 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
         const pages = [];
 
         // Add first page header
-        addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenColor);
+        addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenColor, pdfText);
 
         // Table Header - 4 columns only
         const startY = 90;
@@ -895,7 +905,7 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
                 currentY = 20;
 
                 // Add header to new page
-                addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenColor);
+                addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenColor, pdfText);
 
                 // Add table header again
                 const newStartY = 95;
@@ -989,7 +999,7 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(8);
             doc.setFont(undefined, 'normal');
-            doc.text(new Date(inv.document_date).toLocaleDateString('fr-FR'), 130, currentY + 2.5);
+            doc.text((window.safeParseDate||function(d){return new Date(d)})(inv.document_date).toLocaleDateString('fr-FR'), 130, currentY + 2.5);
 
             // TOTAL H.T column
             doc.setTextColor(0, 0, 0);
@@ -1008,7 +1018,7 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
             pages.push(pageNumber);
             pageNumber++;
             doc.addPage();
-            addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenColor);
+            addHeaderToPDF(doc, client, month, year, monthNames, blueColor, greenColor, pdfText);
             currentY = 110;
         }
 
@@ -1085,7 +1095,7 @@ window.generateSituationMensuelle = async function (clientId, month, year, sortB
 
         for (let i = 0; i < totalPagesCount; i++) {
             doc.setPage(i + 1);
-            addFooterToPDF(doc, i + 1, totalPagesCount);
+            addFooterToPDF(doc, i + 1, totalPagesCount, pdfText);
         }
 
         // Save PDF
@@ -1200,7 +1210,7 @@ async function showInvoiceSelectionModalChaimae(clientId, month, year, preSelect
         }
 
         const allInvoices = result.data.filter(inv => {
-            const invDate = new Date(inv.document_date);
+            const invDate = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date);
             const invMonth = invDate.getMonth() + 1;
             const invYear = invDate.getFullYear();
             return inv.client_id == clientId && invMonth === month && invYear === year;
@@ -1239,7 +1249,7 @@ async function showInvoiceSelectionModalChaimae(clientId, month, year, preSelect
                 }
 
                 const docNum = inv.document_numero || inv.document_numero_devis || inv.document_bon_de_livraison || inv.document_numero_bl || 'N/A';
-                const date = new Date(inv.document_date).toLocaleDateString('fr-FR');
+                const date = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).toLocaleDateString('fr-FR');
                 const amount = parseFloat(inv.total_ttc || 0).toFixed(2);
 
                 return `
@@ -1755,7 +1765,7 @@ async function showAddManualInvoiceModalChaimae(existingInvoices = []) {
     document.body.appendChild(overlay);
 
     // Set today's date as default
-    const today = new Date().toISOString().split('T')[0];
+    const today = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
     document.getElementById('manualInvoiceDateChaimae').value = today;
 
     let products = [];
@@ -2252,7 +2262,7 @@ async function showAddManualInvoiceModalChaimae(existingInvoices = []) {
                 <div style="padding:0.75rem;background:#3e3e42;border-radius:6px;display:flex;justify-content:space-between;align-items:center;">
                     <div style="flex:1;">
                         <div style="color:#fff;font-weight:600;">${p.name}</div>
-                        <div style="color:#999;font-size:0.85rem;">${p.quantity} × ${parseFloat(p.price).toFixed(2)} DH = ${(p.quantity * p.price).toFixed(2)} DH</div>
+                        <div style="color:#999;font-size:0.85rem;">${p.quantity} × ${smartFormatChaimae(parseFloat(p.price))} DH = ${smartFormatChaimae(p.quantity * p.price)} DH</div>
                     </div>
                     <button onclick="removeProductChaimae(${index})" style="padding:0.5rem;background:#f44336;color:#fff;border:none;border-radius:4px;cursor:pointer;">✗</button>
                 </div>
@@ -2736,7 +2746,7 @@ function showAddProductModalChaimae(productsArray, renderCallback) {
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.5rem;">
             <div>
                 <label style="display:block;color:#4caf50;margin-bottom:0.5rem;font-weight:600;">Prix unitaire HT *</label>
-                <input type="number" id="productPriceChaimae" placeholder="0.00" step="0.01" min="0" style="width:100%;padding:0.75rem;background:#2d2d30;border:2px solid #3e3e42;border-radius:8px;color:#fff;font-size:1rem;">
+                <input type="number" id="productPriceChaimae" placeholder="0.00" step="any" min="0" style="width:100%;padding:0.75rem;background:#2d2d30;border:2px solid #3e3e42;border-radius:8px;color:#fff;font-size:1rem;">
             </div>
             <div>
                 <label style="display:block;color:#4caf50;margin-bottom:0.5rem;font-weight:600;">Quantité *</label>

@@ -1,4 +1,12 @@
 // Edit Invoice Page - MRY Company
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatEditMRY(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 function EditInvoiceMRYPage() {
     return `
         <div class="desktop-app">
@@ -40,7 +48,7 @@ function EditInvoiceMRYPage() {
                             <h2>📦 Informations du client</h2>
                         </div>
                         <div class="section-body">
-                            <div class="form-row">
+                            <div class="form-row" style="grid-template-columns: 2fr 1fr 1fr;">
                                 <div class="form-field" style="position: relative;">
                                     <label>Nom du client <span class="required">*</span></label>
                                     <input type="text" id="editClientNomMRY" placeholder="Rechercher ou saisir un client" 
@@ -51,6 +59,10 @@ function EditInvoiceMRYPage() {
                                 <div class="form-field">
                                     <label>N° ICE</label>
                                     <input type="text" id="editClientICEMRY" placeholder="Numéro ICE (optionnel)">
+                                </div>
+                                <div class="form-field">
+                                    <label>IF</label>
+                                    <input type="text" id="editClientIFMRY" placeholder="Identifiant Fiscal (chiffres uniquement)" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                                 </div>
                             </div>
                         </div>
@@ -94,11 +106,16 @@ function EditInvoiceMRYPage() {
 
                     <!-- Section 3: Products -->
                     <div class="invoice-section">
-                        <div class="section-header">
+                        <div class="section-header" style="display: flex; justify-content: space-between; align-items: center;">
                             <h2>📊 Produits et services</h2>
-                            <button type="button" class="add-product-btn" onclick="addProductRowEditMRY()">
-                                <span>+ Ajouter un produit</span>
-                            </button>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <button type="button" id="toggleDragMRY" onclick="toggleDragModeMRY()" title="Activer/Désactiver le glisser-déposer" style="background:#3e3e42; border:1px solid #555; color:#aaa; border-radius:6px; cursor:pointer; padding:0.4rem 0.8rem; font-size:0.85rem; display:flex; align-items:center; gap:0.4rem;">
+                                    <span>⋮⋮</span><span id="toggleDragLabelMRY">Réorganiser: OFF</span>
+                                </button>
+                                <button type="button" class="add-product-btn" onclick="addProductRowEditMRY()">
+                                    <span>+ Ajouter un produit</span>
+                                </button>
+                            </div>
                         </div>
                         <div class="section-body">
                             <div class="products-table-container">
@@ -159,6 +176,19 @@ function EditInvoiceMRYPage() {
                                     Ces notes seront affichées dans le PDF sous le texte de clôture de la facture.
                                 </small>
                             </div>
+
+                            <!-- Private Notes (Admin Only) -->
+                            <div id="editAdminFieldsMRY" style="display: none; margin-top: 1.5rem;">
+                                <div class="form-field">
+                                    <label style="color: #ff9800;">🔒 Notes privées (usage interne uniquement)</label>
+                                    <textarea id="editInvoicePrivateNotesMRY" rows="3" 
+                                              placeholder="Notes internes pour identifier ou classer cette facture (ne s'affichent PAS dans le PDF)..."
+                                              style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 2px solid #ff9800; border-radius: 8px; color: #fff; font-size: 0.95rem; resize: vertical; font-family: inherit;"></textarea>
+                                    <small style="color: #ff9800; font-size: 0.85rem; display: block; margin-top: 0.5rem;">
+                                        ⚠️ Ces notes sont privées et ne seront JAMAIS affichées dans le PDF généré.
+                                    </small>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -191,6 +221,7 @@ let currentDocumentTypeMRY = null;
 let currentNumeroOrderMRY = null;
 
 // Drag and drop state
+let dragModeEditMRY = false;
 let draggedRowMRY = null;
 let draggedIndexMRY = null;
 
@@ -212,11 +243,15 @@ async function loadInvoiceDataMRY(invoiceId) {
         // Fill client info
         document.getElementById('editClientNomMRY').value = invoice.client_nom;
         document.getElementById('editClientICEMRY').value = invoice.client_ice;
+        document.getElementById('editClientIFMRY').value = invoice.client_if || '';
 
         // Fill document info
         const docTypeDisplay = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
         document.getElementById('editDocumentTypeMRY').value = docTypeDisplay;
-        document.getElementById('editDocumentDateMRY').value = invoice.document_date ? invoice.document_date.split('T')[0] : '';
+        console.log(`📅 [EDIT DATE DIAGNOSTIC] invoice.document_date raw from API: "${invoice.document_date}" (type: ${typeof invoice.document_date})`);
+        const safeDateResult = window.safeDateString ? window.safeDateString(invoice.document_date) : (invoice.document_date ? invoice.document_date.split('T')[0] : '');
+        console.log(`📅 [EDIT DATE DIAGNOSTIC] safeDateString result: "${safeDateResult}"`);
+        document.getElementById('editDocumentDateMRY').value = safeDateResult;
 
         // Update convert button text
         const convertBtnText = invoice.document_type === 'facture' ? 'Convertir en Devis' : 'Convertir en Facture';
@@ -264,6 +299,23 @@ async function loadInvoiceDataMRY(invoiceId) {
             }
         }
 
+        // Show admin fields and load private notes if user is admin
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        const isSuperUser = (currentUser.email === 'redouanerrebbahi99@gmail.com' || currentUser.can_auto_validate === true);
+        
+        if (isSuperUser) {
+            const adminFields = document.getElementById('editAdminFieldsMRY');
+            if (adminFields) {
+                adminFields.style.display = 'block';
+            }
+            
+            // Load private notes
+            const privateNotesTextarea = document.getElementById('editInvoicePrivateNotesMRY');
+            if (privateNotesTextarea && invoice.private_notes) {
+                privateNotesTextarea.value = invoice.private_notes;
+            }
+        }
+
     } catch (error) {
         console.error('[MRY] Error loading invoice:', error);
         window.notify.error('Erreur', 'Impossible de charger la facture', 3000);
@@ -278,11 +330,10 @@ window.addProductRowEditMRY = function (productData = null) {
 
     const row = document.createElement('tr');
     row.id = rowId;
-    row.draggable = true;
-    row.style.cursor = 'grab';
+    row.setAttribute('draggable', 'false');
 
     row.innerHTML = `
-        <td style="cursor: grab; user-select: none; width: 20px; padding: 0.5rem 0.25rem; text-align: center; color: #666; font-size: 16px;" class="drag-handle">
+        <td style="cursor: default; user-select: none; width: 20px; padding: 0.5rem 0.25rem; text-align: center; color: #444; font-size: 16px;" class="drag-handle" title="Activer Réorganiser pour glisser">
             ⋮⋮
         </td>
         <td style="width: 50%;">
@@ -294,12 +345,12 @@ window.addProductRowEditMRY = function (productData = null) {
                    onkeydown="handleArrowNavigationEditMRY(event, '${rowId}', 2)">
         </td>
         <td>
-            <input type="number" class="product-price" step="0.01" placeholder="0.00" value="${productData ? productData.prix_unitaire_ht : ''}"
+            <input type="number" class="product-price" step="any" placeholder="0.00" value="${productData ? smartFormatEditMRY(parseFloat(productData.prix_unitaire_ht)) : ''}"
                    onchange="calculateRowTotalEditMRY('${rowId}')" onblur="calculateRowTotalEditMRY('${rowId}')"
                    onkeydown="handleArrowNavigationEditMRY(event, '${rowId}', 3)">
         </td>
         <td>
-            <span class="product-total">${productData ? Number(productData.total_ht || 0).toFixed(2) : '0.00'} DH</span>
+            <span class="product-total">${productData ? smartFormatEditMRY(Number(productData.total_ht || 0)) : '0'} DH</span>
         </td>
         <td>
             <button type="button" class="btn-delete" onclick="deleteProductRowEditMRY('${rowId}')">
@@ -311,29 +362,24 @@ window.addProductRowEditMRY = function (productData = null) {
         </td>
     `;
 
-    // Add drag event listeners - only on drag handle
-    const dragHandle = row.querySelector('.drag-handle');
-    dragHandle.addEventListener('mousedown', (e) => {
-        row.setAttribute('draggable', 'true');
-    });
-
     row.addEventListener('dragstart', handleDragStartMRY);
     row.addEventListener('dragover', handleDragOverMRY);
     row.addEventListener('drop', handleDropMRY);
     row.addEventListener('dragend', handleDragEndMRY);
 
-    // Prevent dragging when clicking on inputs
     const inputs = row.querySelectorAll('input, textarea');
     inputs.forEach(input => {
-        input.addEventListener('mousedown', (e) => {
-            row.setAttribute('draggable', 'false');
-        });
-        input.addEventListener('blur', () => {
-            row.setAttribute('draggable', 'true');
-        });
+        input.addEventListener('mousedown', () => row.setAttribute('draggable', 'false'));
+        input.addEventListener('blur', () => { if (dragModeEditMRY) row.setAttribute('draggable', 'true'); });
     });
 
     tbody.appendChild(row);
+
+    if (dragModeEditMRY) {
+        row.setAttribute('draggable', 'true');
+        row.querySelector('.drag-handle').style.cursor = 'grab';
+        row.querySelector('.drag-handle').style.color = '#888';
+    }
 
     if (productData) {
         calculateRowTotalEditMRY(rowId);
@@ -357,7 +403,7 @@ window.calculateRowTotalEditMRY = function (rowId) {
     let qty = parseFloat(quantity) || 0;
     const total = qty * price;
 
-    row.querySelector('.product-total').textContent = total.toFixed(2) + ' DH';
+    row.querySelector('.product-total').textContent = smartFormatEditMRY(total) + ' DH';
     calculateTotalsEditMRY();
 }
 
@@ -367,72 +413,67 @@ window.deleteProductRowEditMRY = function (rowId) {
     calculateTotalsEditMRY();
 }
 
+// Drag mode toggle
+window.toggleDragModeMRY = function () {
+    dragModeEditMRY = !dragModeEditMRY;
+    const btn = document.getElementById('toggleDragMRY');
+    const label = document.getElementById('toggleDragLabelMRY');
+    const tbody = document.getElementById('editProductsTableBodyMRY');
+    Array.from(tbody.querySelectorAll('tr')).forEach(row => {
+        row.setAttribute('draggable', dragModeEditMRY ? 'true' : 'false');
+        const handle = row.querySelector('.drag-handle');
+        if (handle) {
+            handle.style.cursor = dragModeEditMRY ? 'grab' : 'default';
+            handle.style.color = dragModeEditMRY ? '#888' : '#444';
+        }
+    });
+    if (dragModeEditMRY) {
+        btn.style.background = '#4caf50'; btn.style.color = '#fff'; btn.style.borderColor = '#4caf50';
+        label.textContent = 'Réorganiser: ON';
+    } else {
+        btn.style.background = '#3e3e42'; btn.style.color = '#aaa'; btn.style.borderColor = '#555';
+        label.textContent = 'Réorganiser: OFF';
+    }
+}
+
 // Drag and drop handlers
 function handleDragStartMRY(e) {
-    draggedRowMRY = e.target;
-    const tbody = document.getElementById('editProductsTableBodyMRY');
-    const rows = Array.from(tbody.querySelectorAll('tr'));
+    if (!dragModeEditMRY) return;
+    draggedRowMRY = e.currentTarget;
+    const rows = Array.from(document.getElementById('editProductsTableBodyMRY').querySelectorAll('tr'));
     draggedIndexMRY = rows.indexOf(draggedRowMRY);
-
-    e.target.style.opacity = '0.5';
-    e.target.style.cursor = 'grabbing';
+    e.currentTarget.style.opacity = '0.5';
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/html', e.target.innerHTML);
+    e.dataTransfer.setData('text/plain', draggedIndexMRY);
 }
 
 function handleDragOverMRY(e) {
+    if (!dragModeEditMRY) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-
     const targetRow = e.target.closest('tr');
-    if (targetRow && targetRow !== draggedRowMRY) {
-        targetRow.style.borderTop = '2px solid #9c27b0';
-    }
+    if (targetRow && targetRow !== draggedRowMRY) targetRow.style.borderTop = '2px solid #4caf50';
 }
 
 function handleDropMRY(e) {
-    e.preventDefault();
-    e.stopPropagation();
-
+    if (!dragModeEditMRY) return;
+    e.preventDefault(); e.stopPropagation();
     const targetRow = e.target.closest('tr');
-    if (!targetRow || targetRow === draggedRowMRY) {
-        return;
-    }
-
+    if (!targetRow || targetRow === draggedRowMRY) return;
     targetRow.style.borderTop = '';
-
     const tbody = document.getElementById('editProductsTableBodyMRY');
     const rows = Array.from(tbody.querySelectorAll('tr'));
     const dropIndex = rows.indexOf(targetRow);
-
-    if (draggedIndexMRY === null || draggedIndexMRY === dropIndex) {
-        return;
-    }
-
-    // Reorder the rows
-    if (draggedIndexMRY < dropIndex) {
-        tbody.insertBefore(draggedRowMRY, targetRow.nextSibling);
-    } else {
-        tbody.insertBefore(draggedRowMRY, targetRow);
-    }
-
-    // Recalculate totals after reorder
+    if (draggedIndexMRY === null || draggedIndexMRY === dropIndex) return;
+    if (draggedIndexMRY < dropIndex) tbody.insertBefore(draggedRowMRY, targetRow.nextSibling);
+    else tbody.insertBefore(draggedRowMRY, targetRow);
     calculateTotalsEditMRY();
 }
 
 function handleDragEndMRY(e) {
-    e.target.style.opacity = '1';
-    e.target.style.cursor = 'grab';
-
-    // Remove all border highlights
-    const tbody = document.getElementById('editProductsTableBodyMRY');
-    const rows = Array.from(tbody.querySelectorAll('tr'));
-    rows.forEach(row => {
-        row.style.borderTop = '';
-    });
-
-    draggedRowMRY = null;
-    draggedIndexMRY = null;
+    e.currentTarget.style.opacity = '1';
+    Array.from(document.getElementById('editProductsTableBodyMRY').querySelectorAll('tr')).forEach(r => r.style.borderTop = '');
+    draggedRowMRY = null; draggedIndexMRY = null;
 }
 
 // Calculate totals
@@ -567,8 +608,8 @@ window.searchClientsEditMRY = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClientsEditMRY = allClientsEditMRY.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
     displayClientsListEditMRY();
@@ -586,7 +627,7 @@ function displayClientsListEditMRY() {
 
     dropdown.innerHTML = filteredClientsEditMRY.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClientEditMRY('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClientEditMRY('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -609,9 +650,10 @@ window.hideClientsListEditMRY = function () {
     }, 200);
 }
 
-window.selectClientEditMRY = function (nom, ice) {
+window.selectClientEditMRY = function (nom, ice, clientIf) {
     document.getElementById('editClientNomMRY').value = nom;
     document.getElementById('editClientICEMRY').value = ice;
+    document.getElementById('editClientIFMRY').value = clientIf || '';
     const dropdown = document.getElementById('clientsDropdownEditMRY');
     if (dropdown) dropdown.style.display = 'none';
 }
@@ -662,20 +704,25 @@ async function handleEditInvoiceSubmitMRY(e) {
 
         const currentUser = JSON.parse(localStorage.getItem('user'));
 
+        const dateValueFromInput = document.getElementById('editDocumentDateMRY').value;
+        console.log(`📅 [SAVE DATE DIAGNOSTIC] Date value from input field: "${dateValueFromInput}"`);
+
         const formData = {
             client: {
                 nom: document.getElementById('editClientNomMRY').value,
-                ICE: document.getElementById('editClientICEMRY').value
+                ICE: document.getElementById('editClientICEMRY').value,
+                IF: document.getElementById('editClientIFMRY')?.value || ''
             },
             document: {
                 type: currentDocumentTypeMRY,
-                date: document.getElementById('editDocumentDateMRY').value,
+                date: dateValueFromInput,
                 // ✅ Add user tracking
                 updated_by_user_id: currentUser?.id || null,
                 updated_by_user_name: currentUser?.name || null,
-                updated_by_user_email: currentUser?.email || null,
-                // ✅ Always reset to pending on edit so it appears in "Modified" filter
-                validation_status: 'pending'
+                updated_by_user_email: currentUser?.email || null
+                // ✅ Don't set validation_status to 'pending' for Admin edits
+                // Regular users will have it set to 'pending' by backend logic
+                // Admin edits will keep current validation_status (handled by backend)
             },
             products: [],
             totals: {
@@ -685,6 +732,15 @@ async function handleEditInvoiceSubmitMRY(e) {
                 total_ttc: parseFloat(document.getElementById('editTotalTTCMRY').textContent.replace(/\s/g, '').replace('DH', '').replace(',', '.')) || 0
             }
         };
+
+        // Add private notes if admin
+        const isSuperUser = (currentUser.email === 'redouanerrebbahi99@gmail.com' || currentUser.can_auto_validate === true);
+        if (isSuperUser) {
+            const privateNotesTextarea = document.getElementById('editInvoicePrivateNotesMRY');
+            if (privateNotesTextarea) {
+                formData.private_notes = privateNotesTextarea.value.trim();
+            }
+        }
 
         // Set document number
         if (currentDocumentTypeMRY === 'facture') {
@@ -696,8 +752,9 @@ async function handleEditInvoiceSubmitMRY(e) {
         }
 
         const numeroOrder = document.getElementById('editDocumentNumeroOrderMRY');
-        if (numeroOrder && numeroOrder.value) {
-            formData.document.numero_Order = numeroOrder.value;
+        const numeroOrderTrimmed = numeroOrder?.value?.trim();
+        if (numeroOrderTrimmed) {
+            formData.document.numero_Order = numeroOrderTrimmed;
         } else {
             formData.document.numero_Order = null;
         }
@@ -964,7 +1021,7 @@ window.showConvertDocumentTypeModalMRY = async function () {
             },
             document: {
                 type: newType,
-                date: newDate || invoice.document_date || new Date().toISOString().split('T')[0],
+                date: newDate || invoice.document_date || (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]),
                 numero: newType === 'facture' ? newNumero : null,
                 numero_devis: newType === 'devis' ? newNumero : (currentType === 'devis' ? currentNumero : null),
                 numero_Order: newType === 'facture' ? (newNumeroOrder || null) : null,

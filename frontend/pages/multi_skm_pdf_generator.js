@@ -1,6 +1,17 @@
 // SKM PDF Generator - Special design for SKM company
 // This file handles PDF generation with SKM branding and custom features
 
+// Dynamic decimal formatting for PDF - preserves comma separator and thousands spaces
+function smartFormatForPDFMultiSkm(number) {
+    if (number === null || number === undefined) return '0';
+    const num = parseFloat(number);
+    if (isNaN(num)) return '0';
+    const smart = parseFloat(num.toFixed(10)).toString();
+    const parts = smart.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return parts.length > 1 ? parts[0] + ',' + parts[1] : parts[0];
+}
+
 // Main function to download SKM Devis PDF for MULTI
 window.downloadMultiSKMDevisPDF = async function (invoiceId) {
     try {
@@ -46,7 +57,7 @@ window.downloadMultiSKMDevisPDF = async function (invoiceId) {
                                 Certains produits ont une <strong style="color:#ff9800;">quantité = 0</strong> ou un <strong style="color:#ff9800;">prix = 0</strong>.
                             </p>
                             <p style="color:#b0b0b0;font-size:0.9rem;">
-                                Voulez-vous les afficher dans le PDF SMART SERVICES ?
+                                Voulez-vous les afficher dans le PDF ${window.getPdfCompanyName ? window.getPdfCompanyName('SKM') : 'SMART SERVICES'} ?
                             </p>
                         </div>
                         <div class="custom-modal-footer">
@@ -107,7 +118,7 @@ window.downloadMultiSKMDevisPDF = async function (invoiceId) {
 
     } catch (error) {
         console.error('❌ Error generating SKM PDF:', error);
-        await customAlert('Erreur de génération', 'Une erreur est survenue lors de la génération du PDF SMART SERVICES: ' + error.message, 'error');
+        await customAlert('Erreur de génération', `Une erreur est survenue lors de la génération du PDF ${window.getPdfCompanyName ? window.getPdfCompanyName('SKM') : 'SMART SERVICES'}: ` + error.message, 'error');
     }
 };
 
@@ -140,7 +151,7 @@ window.generateSKMPDFWithCustomization = async function (invoice, customizationD
                     Génération du PDF en cours...
                 </div>
                 <div style="color: #FF9800; font-size: 0.95rem; font-weight: 700;">
-                    🏭 SMART SERVICES
+                    🏭 ${window.getPdfCompanyName ? window.getPdfCompanyName('SKM') : 'SMART SERVICES'}
                 </div>
             </div>
             <style>
@@ -237,7 +248,16 @@ window.generateSKMPDFWithCustomization = async function (invoice, customizationD
         // Save the PDF with new format: CONSAZIZ_TYPE_ClientName_InvoiceNumber
         const docType = customizedInvoice.document_type === 'devis' ? 'Devis' : 'Facture';
         const invoiceNumber = customizedInvoice.document_numero_devis || customizedInvoice.document_numero || 'N-A';
-        const fileName = `SMART_SERVICES_${docType}_${customizedInvoice.client_nom}_${invoiceNumber}.pdf`;
+        const companyFileName = window.getPdfCompanyFileName ? window.getPdfCompanyFileName('SKM') : 'SMART_SERVICES';
+        
+        // Sanitize client name to remove spaces and special characters
+        const sanitizeFileName = (str) => {
+            return str.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_-]/g, '');
+        };
+        const sanitizedClientName = sanitizeFileName(customizedInvoice.client_nom);
+        const sanitizedInvoiceNumber = sanitizeFileName(invoiceNumber);
+        
+        const fileName = `${companyFileName}_${docType}_${sanitizedClientName}_${sanitizedInvoiceNumber}.pdf`;
 
         // Get PDF as ArrayBuffer
         const pdfArrayBuffer = doc.output('arraybuffer');
@@ -266,13 +286,26 @@ window.generateSKMPDFWithCustomization = async function (invoice, customizationD
             doc.save(fileName);
             console.log('✅ SKM PDF generated successfully:', fileName);
 
+            // Remove loading overlay BEFORE showing alert
+            if (loadingOverlay && loadingOverlay.parentNode) {
+                loadingOverlay.remove();
+                loadingOverlay = null;
+            }
+
             if (context === 'multi') {
                 await customAlert('PDF généré avec succès', `Le fichier ${fileName} a été téléchargé et sauvegardé avec succès !`, 'success');
             } else {
-                window.notify.success('Succès', `PDF SMART SERVICES généré et sauvegardé avec succès !`);
+                window.notify.success('Succès', `PDF ${window.getPdfCompanyName ? window.getPdfCompanyName('SKM') : 'SMART SERVICES'} généré et sauvegardé avec succès !`);
             }
         } else {
             console.error('❌ Error saving PDF to disk:', saveResult.error);
+
+            // Remove loading overlay BEFORE showing alert
+            if (loadingOverlay && loadingOverlay.parentNode) {
+                loadingOverlay.remove();
+                loadingOverlay = null;
+            }
+
             if (context === 'multi') {
                 await customAlert('Avertissement', 'PDF généré mais erreur lors de la sauvegarde: ' + saveResult.error, 'warning');
             } else {
@@ -283,9 +316,14 @@ window.generateSKMPDFWithCustomization = async function (invoice, customizationD
 
     } catch (error) {
         console.error('❌ Error in generateSKMPDFWithCustomization:', error);
+        // Remove loading overlay on error
+        if (loadingOverlay && loadingOverlay.parentNode) {
+            loadingOverlay.remove();
+            loadingOverlay = null;
+        }
         throw error;
     } finally {
-        // Always remove loading overlay
+        // Safety net: always remove loading overlay if still present
         if (loadingOverlay && loadingOverlay.parentNode) {
             loadingOverlay.remove();
         }
@@ -338,16 +376,21 @@ window.showSimpleSKMModal = async function (invoice, notesText = '') {
         nextDevisNumber = '1/' + currentYear;
     }
 
-    // Load last saved settings from PostgreSQL
+    // Load last saved settings (percentage from PostgreSQL, product names per-invoice from localStorage)
     let savedPercentage = '';
     let savedProductNames = {};
     try {
         const settingsResult = await window.electron.dbSmartS.getPdfSettings();
         if (settingsResult && settingsResult.success && settingsResult.data) {
             savedPercentage = settingsResult.data.percentage || '';
-            savedProductNames = settingsResult.data.product_names || {};
         }
     } catch (e) { console.warn('Could not load SKM settings:', e); }
+    try {
+        const savedProducts = localStorage.getItem(`customPdfProducts_SKM_${invoice.id}`);
+        if (savedProducts) {
+            savedProductNames = JSON.parse(savedProducts);
+        }
+    } catch (e) {}
 
     return new Promise((resolve) => {
         const overlay = document.createElement('div');
@@ -364,7 +407,7 @@ window.showSimpleSKMModal = async function (invoice, notesText = '') {
         modal.innerHTML = `
             <div class="custom-modal-header">
                 <span class="custom-modal-icon info">🎨</span>
-                <h3 class="custom-modal-title">🏭 SMART SERVICES - Personnalisation</h3>
+                <h3 class="custom-modal-title">🏭 ${window.getPdfCompanyName ? window.getPdfCompanyName('SKM') : 'SMART SERVICES'} - Personnalisation</h3>
                 <div style="position: absolute; top: 1rem; right: 1rem; background: #0078d4; color: #fff; padding: 0.4rem 0.8rem; border-radius: 4px; font-size: 0.85rem; font-weight: 600;">
                     🏢 Créé par: <strong>${companyName}</strong>
                 </div>
@@ -386,14 +429,14 @@ window.showSimpleSKMModal = async function (invoice, notesText = '') {
                         <label style="display: block; margin-bottom: 0.5rem; color: #e0e0e0; font-weight: 600;">
                             Date personnalisée :
                         </label>
-                        <input type="date" id="dateInput" value="${new Date().toISOString().slice(0, 10)}"
+                        <input type="date" id="dateInput" value="${window.todayDateString ? window.todayDateString() : new Date().toISOString().slice(0, 10)}"
                                style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 1px solid #3e3e42; border-radius: 6px; color: #fff; font-size: 1rem;">
                     </div>
                     <div>
                         <label style="display: block; margin-bottom: 0.5rem; color: #e0e0e0; font-weight: 600;">
                             N° Devis personnalisé :
                         </label>
-                        <input type="text" id="devisInput" value="${nextDevisNumber}" placeholder="D2025-001"
+                        <input type="text" id="devisInput" value="${nextDevisNumber}" placeholder="D2025-001" autocomplete="off"
                                style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 1px solid #3e3e42; border-radius: 6px; color: #fff; font-size: 1rem;">
                         <small style="color: #4CAF50; display: block; margin-top: 0.5rem; font-weight: 500;">
                             📋 Plus grand N°: <strong>${lastDevisNumber}</strong>
@@ -447,7 +490,7 @@ window.showSimpleSKMModal = async function (invoice, notesText = '') {
             </div>
             <div class="custom-modal-footer">
                 <button id="cancelBtn" class="custom-modal-btn secondary">Annuler</button>
-                <button id="generateBtn" class="custom-modal-btn primary">Générer PDF SMART SERVICES</button>
+                <button id="generateBtn" class="custom-modal-btn primary">Générer PDF ${window.getPdfCompanyName ? window.getPdfCompanyName('SKM') : 'SMART SERVICES'}</button>
             </div>
         `;
 
@@ -507,12 +550,15 @@ window.showSimpleSKMModal = async function (invoice, notesText = '') {
                 // Get selected font size
                 const notesFontSize = document.querySelector('input[name="notesFontSize"]:checked')?.value || 'medium';
 
-                // Save settings to PostgreSQL for next time
+                // Save settings: percentage to PostgreSQL, product names per-invoice to localStorage
                 const productNamesObj = {};
                 customProductNames.forEach((name, idx) => { productNamesObj[idx] = name; });
                 try {
-                    await window.electron.dbSmartS.savePdfSettings(percentage, productNamesObj);
+                    await window.electron.dbSmartS.savePdfSettings(percentage, {});
                 } catch (e) { console.warn('Could not save SKM settings:', e); }
+                try {
+                    localStorage.setItem(`customPdfProducts_SKM_${invoice.id}`, JSON.stringify(productNamesObj));
+                } catch (e) {}
 
                 overlay.remove();
                 resolve({
@@ -547,7 +593,7 @@ async function showSKMCustomizationModal(invoice) {
         overlay.className = 'custom-modal-overlay';
 
         const currentYear = new Date().getFullYear();
-        const currentDate = new Date().toISOString().slice(0, 10);
+        const currentDate = (window.todayDateString ? window.todayDateString() : new Date().toISOString().slice(0, 10));
 
         // Create modal content
         const modalContent = document.createElement('div');
@@ -561,7 +607,7 @@ async function showSKMCustomizationModal(invoice) {
         header.className = 'custom-modal-header';
         header.innerHTML = `
             <span class="custom-modal-icon info">🎨</span>
-            <h3 class="custom-modal-title">Personnalisation PDF SMART SERVICES</h3>
+            <h3 class="custom-modal-title">Personnalisation PDF ${window.getPdfCompanyName ? window.getPdfCompanyName('SKM') : 'SMART SERVICES'}</h3>
         `;
 
         // Modal body
@@ -596,7 +642,7 @@ async function showSKMCustomizationModal(invoice) {
                 </label>
                 <label style="display: flex; flex-direction: column; gap: 0.5rem;">
                     <span style="color: #e0e0e0;">N° Devis personnalisé:</span>
-                    <input type="text" id="skmCustomDevisNumber" value="${invoice.document_numero_devis || ''}" placeholder="D2025-001"
+                    <input type="text" id="skmCustomDevisNumber" value="${invoice.document_numero_devis || ''}" placeholder="D2025-001" autocomplete="off"
                            style="padding: 0.5rem; background: #2d2d30; border: 1px solid #3e3e42; border-radius: 4px; color: #fff;">
                 </label>
             </div>
@@ -653,7 +699,7 @@ async function showSKMCustomizationModal(invoice) {
         const generateBtn = document.createElement('button');
         generateBtn.id = 'skmGenerateBtn';
         generateBtn.className = 'custom-modal-btn primary';
-        generateBtn.textContent = 'Générer PDF SMART SERVICES';
+        generateBtn.textContent = `Générer PDF ${window.getPdfCompanyName ? window.getPdfCompanyName('SKM') : 'SMART SERVICES'}`;
 
         footer.appendChild(cancelBtn);
         footer.appendChild(generateBtn);
@@ -754,10 +800,13 @@ async function showSKMCustomizationModal(invoice) {
 // Generate SKM PDF with special design
 async function generateSKMPDF(doc, invoice, includeZeroProducts = true, notesFontSize = 'medium', notesText = '') {
     try {
-        // Load SKM assets
-        const headerImg = await loadSKMImage('SKM/Hesder.png');
-        const footerImg = await loadSKMImage('SKM/Footer.png');
-        const signatureImg = await loadSKMImage('SKM/signature.png');
+        // Load SKM assets (use custom images from settings if available)
+        const headerSrc = window.getPdfCompanyImage ? window.getPdfCompanyImage('SKM', 'header') : 'SKM/Hesder.png';
+        const footerSrc = window.getPdfCompanyImage ? window.getPdfCompanyImage('SKM', 'footer') : 'SKM/Footer.png';
+        const signatureSrc = window.getPdfCompanyImage ? window.getPdfCompanyImage('SKM', 'signature') : 'SKM/signature.png';
+        const headerImg = await loadSKMImage(headerSrc);
+        const footerImg = await loadSKMImage(footerSrc);
+        const signatureImg = await loadSKMImage(signatureSrc);
 
         const pageWidth = doc.internal.pageSize.width;
         const pageHeight = doc.internal.pageSize.height;
@@ -834,7 +883,7 @@ async function generateSKMPDF(doc, invoice, includeZeroProducts = true, notesFon
 
         // Function to add client info section (original beautiful design)
         const addClientInfoSection = () => {
-            const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+            const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
             doc.setFontSize(12);
             doc.setTextColor(0, 0, 0); // Black color
@@ -854,6 +903,13 @@ async function generateSKMPDF(doc, invoice, includeZeroProducts = true, notesFon
             const iceValue = invoice.client_ice && invoice.client_ice !== '0' ? invoice.client_ice : 'Non spécifié';
             doc.text(`ICE: ${iceValue}`, 20, currentY);
             currentY += 6; // Reduced space
+
+            // N° Order if exists (for facture type)
+            if (invoice.document_numero_Order || invoice.document_numero_order) {
+                const orderNumber = invoice.document_numero_Order || invoice.document_numero_order;
+                doc.text(`N° Order: ${orderNumber}`, 20, currentY);
+                currentY += 6; // Reduced space
+            }
 
             currentY += 8; // Reduced space
 
@@ -901,8 +957,12 @@ async function generateSKMPDF(doc, invoice, includeZeroProducts = true, notesFon
                 // Right border for each column
                 doc.line(x + width, currentY, x + width, currentY + 10);
 
-                // Text
-                doc.text(header, x + 2, currentY + 7);
+                // Text - center QTE column (index 1 since headers are [DESCRIPTION, QTE, PRIX HT, TOTAL HT])
+                if (index === 1) {
+                    doc.text(header, x + width / 2, currentY + 7, { align: 'center' });
+                } else {
+                    doc.text(header, x + 2, currentY + 7);
+                }
             });
 
             // Left border
@@ -945,10 +1005,10 @@ async function generateSKMPDF(doc, invoice, includeZeroProducts = true, notesFon
             const isZeroProduct = parseFloat(product.quantite) === 0 || parseFloat(product.prix_unitaire_ht) === 0;
             const quantityText = includeZeroProducts || !isZeroProduct ? product.quantite : '';
             const unitPriceText = includeZeroProducts || !isZeroProduct
-                ? formatNumberForPDF(product.prix_unitaire_ht) + ' DH'
+                ? smartFormatForPDFMultiSkm(product.prix_unitaire_ht) + ' DH'
                 : '';
             const totalHtText = includeZeroProducts || !isZeroProduct
-                ? formatNumberForPDF(product.total_ht) + ' DH'
+                ? smartFormatForPDFMultiSkm(product.total_ht) + ' DH'
                 : '';
 
             let lineIndex = 0;
@@ -1008,9 +1068,15 @@ async function generateSKMPDF(doc, invoice, includeZeroProducts = true, notesFon
                         const x = colPositions[colIndex];
                         const width = colWidths[colIndex];
 
-                        // Use same positioning as header: x + 2 for left align, x + width - 2 for right align
-                        const align = colIndex > 1 ? 'right' : 'left';
-                        const textX = align === 'right' ? x + width - 2 : x + 2;
+                        // Center QTE column (colIndex 1), right-align prices
+                        let align, textX;
+                        if (colIndex === 1) {
+                            align = 'center';
+                            textX = x + width / 2;
+                        } else {
+                            align = 'right';
+                            textX = x + width - 2;
+                        }
 
                         doc.setFontSize(8);
                         doc.text(data, textX, rowY + 5, { align });

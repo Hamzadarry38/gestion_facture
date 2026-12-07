@@ -64,32 +64,31 @@ function DashboardMRYPage() {
                         <div class="option-arrow">→</div>
                     </div>
 
-                    <div class="option-card" data-action="view-pdf-skm">
-                        <div class="option-icon">📁</div>
+                    ${(user.email === 'redouanerrebbahi99@gmail.com' || user.can_auto_validate === true) ? `
+                    <div class="option-card" data-action="pdf-text-editor">
+                        <div class="option-icon">✏️</div>
                         <div class="option-info">
-                            <h2>Fichiers PDF - SMART SERVICES</h2>
-                            <p>Afficher tous les fichiers PDF sauvegardés pour SMART SERVICES</p>
+                            <h2>Modifier les textes PDF</h2>
+                            <p>Modifier le header et footer des fichiers PDF</p>
                         </div>
                         <div class="option-arrow">→</div>
-                    </div>
+                    </div>` : ''}
 
-                    <div class="option-card" data-action="view-pdf-saaiss">
-                        <div class="option-icon">📁</div>
-                        <div class="option-info">
-                            <h2>Fichiers PDF - MSH3 SERVICES</h2>
-                            <p>Afficher tous les fichiers PDF sauvegardés pour MSH3 SERVICES</p>
-                        </div>
-                        <div class="option-arrow">→</div>
-                    </div>
-
-                    <div class="option-card" data-action="view-pdf-benali">
-                        <div class="option-icon">📁</div>
-                        <div class="option-info">
-                            <h2>Fichiers PDF - BEN ALI</h2>
-                            <p>Afficher tous les fichiers PDF sauvegardés pour BEN ALI</p>
-                        </div>
-                        <div class="option-arrow">→</div>
-                    </div>
+                    ${(window.getEnabledCompanies ? window.getEnabledCompanies() : [
+                        { code: 'SKM', name: 'SMART SERVICES' },
+                        { code: 'SAAISS', name: 'MSH3 SERVICES' },
+                        { code: 'BENALI', name: 'BEN ALI' }
+                    ]).map(c => {
+                        const name = window.getPdfCompanyName ? window.getPdfCompanyName(c.code) : c.name;
+                        return `<div class="option-card" data-action="view-pdf-${c.code.toLowerCase()}">
+                            <div class="option-icon">📁</div>
+                            <div class="option-info">
+                                <h2>Fichiers PDF - ${name}</h2>
+                                <p>Afficher tous les fichiers PDF sauvegardés pour ${name}</p>
+                            </div>
+                            <div class="option-arrow">→</div>
+                        </div>`;
+                    }).join('')}
                 </div>
 
                 <div class="dashboard-footer">
@@ -141,15 +140,12 @@ document.addEventListener('click', function (e) {
             router.navigate('/year-selector-mry');
         }
         console.log('✅ Navigation completed');
-    } else if (action === 'view-pdf-skm') {
-        console.log('📁 Opening PDF Manager for SKM');
-        window.showPdfManager('skm');
-    } else if (action === 'view-pdf-saaiss') {
-        console.log('📁 Opening PDF Manager for MSH3 SERVICES');
-        window.showPdfManager('saaiss');
-    } else if (action === 'view-pdf-benali') {
-        console.log('📁 Opening PDF Manager for BEN ALI');
-        window.showPdfManager('benali');
+    } else if (action === 'pdf-text-editor') {
+        router.navigate('/pdf-text-editor');
+    } else if (action.startsWith('view-pdf-')) {
+        const companyCode = action.replace('view-pdf-', '');
+        console.log('📁 Opening PDF Manager for company:', companyCode);
+        window.showPdfManager(companyCode);
     } else if (action === 'back-to-select') {
         localStorage.removeItem('selectedCompany');
         router.navigate('/company-select');

@@ -1,4 +1,12 @@
 // Chaimae Invoices List Page - Copy from MRY Design
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatListChaimae(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 function InvoicesListChaimaePage() {
     return `
         <div class="desktop-app">
@@ -73,6 +81,22 @@ function InvoicesListChaimaePage() {
                                 <span>Globale</span>
                             </button>
                             
+                            <button class="action-btn" onclick="showBulkPaymentModal('CHAIMAE')" style="background-color: #1976d2; color: white; border: none; font-weight: 600;">
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                                    <path d="M1 3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1H1zm7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>
+                                    <path d="M0 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V5zm3 0a2 2 0 0 1-2 2v4a2 2 0 0 1 2 2h10a2 2 0 0 1 2-2V7a2 2 0 0 1-2-2H3z"/>
+                                </svg>
+                                <span>Payer Sélection</span>
+                            </button>
+
+                            <button class="action-btn" onclick="exportExcelChaimae()" style="background-color: #2e7d32; color: white; border: none; font-weight: 600;">
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                                    <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                    <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                                </svg>
+                                <span>Excel</span>
+                            </button>
+
                             <button class="action-btn action-btn-primary" onclick="router.navigate('/create-invoice-chaimae')">
                                 <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                                     <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/>
@@ -81,8 +105,6 @@ function InvoicesListChaimaePage() {
                             </button>
 
 
-
-                            
                             <button class="action-btn action-btn-secondary" onclick="router.navigate('/dashboard-chaimae')">
                                 <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                                     <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8z"/>
@@ -98,58 +120,153 @@ function InvoicesListChaimaePage() {
 
                     <!-- Filters -->
                     <div class="filters-section" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-                        <div class="filter-group">
-                            <label>Type de document:</label>
-                            <select id="filterTypeChaimae" onchange="filterInvoicesChaimae()">
-                                <option value="">Tous</option>
-                                <option value="facture">Factures</option>
-                                <option value="devis">Devis</option>
-                                <option value="bon_livraison">Bon de livraison</option>
-                            </select>
+                        <div class="filter-group" style="position:relative;">
+                            <label style="display:block; color:#4caf50; font-weight:600; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:0.4rem;">Type de document</label>
+                            <div style="position:relative;" id="typeDropdownWrapperChaimae">
+                                <!-- Trigger button -->
+                                <div onclick="toggleTypeDropdownChaimae()" id="typeDropdownDisplayChaimae"
+                                    style="display:flex; align-items:center; justify-content:space-between; padding:0.45rem 0.7rem; background:#252526; border:1px solid #3e3e42; border-radius:6px; cursor:pointer; transition:all 0.15s; user-select:none;">
+                                    <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; flex:1; min-width:0;">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="2.5" style="flex-shrink:0;"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+                                        <span id="typeSelectedTextChaimae" style="color:#ccc; font-size:0.82rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Tous les types</span>
+                                    </div>
+                                    <svg id="typeDropdownArrowChaimae" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="2.5" style="flex-shrink:0; transition:transform 0.2s;"><polyline points="6 9 12 15 18 9"/></svg>
+                                </div>
+                                <!-- Dropdown panel -->
+                                <div id="typeDropdownChaimae" style="display:none; position:absolute; top:calc(100% + 3px); left:0; right:0; background:#252526; border:1px solid #3e3e42; border-radius:6px; z-index:9999; overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,0.5);">
+                                    <div onclick="toggleTypeChaimae('facture')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                        <span id="typeCheckFactureChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                        <span style="color:#d4d4d4; font-size:0.82rem;">Factures</span>
+                                    </div>
+                                    <div onclick="toggleTypeChaimae('devis')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                        <span id="typeCheckDevisChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                        <span style="color:#d4d4d4; font-size:0.82rem;">Devis</span>
+                                    </div>
+                                    <div onclick="toggleTypeChaimae('bon_livraison')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                        <span id="typeCheckBLChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                        <span style="color:#d4d4d4; font-size:0.82rem;">Bon de livraison</span>
+                                    </div>
+                                </div>
+                                <!-- Hidden state buttons for compatibility -->
+                                <div style="display:none;">
+                                    <button id="typeToggleFactureChaimae" data-active="false"></button>
+                                    <button id="typeToggleDevisChaimae" data-active="false"></button>
+                                    <button id="typeToggleBLChaimae" data-active="false"></button>
+                                </div>
+                            </div>
                         </div>
                         
                         <div class="filter-group">
                             <label>📆 Mois:</label>
-                            <select id="filterMonthChaimae" onchange="filterInvoicesChaimae()">
-                                <option value="">Tous</option>
-                                <option value="01">Janvier</option>
-                                <option value="02">Février</option>
-                                <option value="03">Mars</option>
-                                <option value="04">Avril</option>
-                                <option value="05">Mai</option>
-                                <option value="06">Juin</option>
-                                <option value="07">Juillet</option>
-                                <option value="08">Août</option>
-                                <option value="09">Septembre</option>
-                                <option value="10">Octobre</option>
-                                <option value="11">Novembre</option>
-                                <option value="12">Décembre</option>
-                            </select>
+                            <div id="filterMonthChaimaeHost"></div>
                         </div>
                         
                         <div class="filter-group">
                             <label>👤 Client:</label>
-                            <select id="filterClientChaimae" onchange="filterInvoicesChaimae()">
-                                <option value="">Tous</option>
+                            <div id="filterClientChaimaeHost"></div>
+                        </div>
+                        
+                        <div class="filter-group">
+                            <label>💳 Statut de paiement:</label>
+                            <div id="filterPaymentStatusChaimaeHost"></div>
+                        </div>
+                        
+                        <div class="filter-group">
+                            <label>💰 Méthode de paiement:</label>
+                            <select id="filterPaymentMethodChaimae" onchange="filterInvoicesChaimae()">
+                                <option value="">Toutes</option>
+                                <option value="Chèque">Chèque</option>
+                                <option value="LCN">LCN</option>
+                                <option value="Virement">Virement</option>
+                                <option value="PRL">PRL</option>
+                                <option value="Espèces">Espèces</option>
                             </select>
                         </div>
                         
+                        <div class="filter-group" style="grid-column: span 2;">
+                            <label>📅 Date de Paiement:</label>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                <select id="filterPaymentTypeChaimae" onchange="togglePaymentFilterChaimae()" style="flex: 1; min-width: 120px;">
+                                    <option value="none">Toutes les dates</option>
+                                    <option value="month_year">Mois et Année</option>
+                                    <option value="year">Année uniquement</option>
+                                    <option value="exact">Date exacte</option>
+                                    <option value="range">Entre deux dates</option>
+                                </select>
+                                
+                                <input type="month" id="filterPaymentMonthYearChaimae" onchange="filterInvoicesChaimae()" style="display: none; flex: 1; min-width: 120px; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                
+                                <select id="filterPaymentYearOnlyChaimae" onchange="filterInvoicesChaimae()" style="display: none; flex: 1; min-width: 120px; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                </select>
+                                
+                                <input type="date" id="filterPaymentExactChaimae" onchange="filterInvoicesChaimae()" style="display: none; flex: 1; min-width: 120px; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                
+                                <div id="filterPaymentRangeChaimae" style="display: none; flex: 2; min-width: 200px; gap: 0.5rem; align-items: center;">
+                                    <input type="date" id="filterPaymentStartChaimae" onchange="filterInvoicesChaimae()" style="flex: 1; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                    <span style="color: #888;">à</span>
+                                    <input type="date" id="filterPaymentEndChaimae" onchange="filterInvoicesChaimae()" style="flex: 1; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                </div>
+                            </div>
+                        </div>
                         
                         <div class="filter-group" style="grid-column: 1 / -1;">
-                            <label>🔍 Recherche avancée:</label>
-                            <div style="display: grid; grid-template-columns: 200px 1fr; gap: 0.5rem;">
-                                <select id="searchTypeChaimae" onchange="filterInvoicesChaimae()" style="padding: 0.75rem; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 4px; color: #ffffff; font-size: 0.95rem;">
-                                    <option value="all">🔍 Tout</option>
-                                    <option value="numero">📄 N° Document</option>
-                                    <option value="order">📋 N° Order</option>
-                                    <option value="bon_livraison">📦 Bon de livraison</option>
-                                    <option value="client">👤 Client</option>
-                                    <option value="ice">🏢 ICE</option>
-                                    <option value="product">📦 Produit</option>
-                                    <option value="price">💰 Prix</option>
-                                    <option value="total_ht">💵 Total H.T</option>
-                                    <option value="total">💵 Total TTC</option>
-                                </select>
+                            <label style="display:block; color:#4caf50; font-weight:600; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:0.4rem;">🔍 Recherche avancée</label>
+                            <div style="display: grid; grid-template-columns: 250px 1fr; gap: 0.5rem;">
+                                <div style="position:relative;" id="searchTypeDropdownWrapperChaimae">
+                                    <!-- Trigger button -->
+                                    <div onclick="toggleSearchTypeDropdownChaimae()" id="searchTypeDropdownDisplayChaimae"
+                                        style="display:flex; align-items:center; justify-content:space-between; padding:0.45rem 0.7rem; background:#252526; border:1px solid #3e3e42; border-radius:6px; cursor:pointer; transition:all 0.15s; user-select:none;">
+                                        <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; flex:1; min-width:0;">
+                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="2.5" style="flex-shrink:0;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                                            <span id="searchTypeSelectedTextChaimae" style="color:#ccc; font-size:0.82rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Tous les champs</span>
+                                        </div>
+                                        <svg id="searchTypeDropdownArrowChaimae" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="2.5" style="flex-shrink:0; transition:transform 0.2s;"><polyline points="6 9 12 15 18 9"/></svg>
+                                    </div>
+                                    <!-- Dropdown panel -->
+                                    <div id="searchTypeDropdownChaimae" style="display:none; position:absolute; top:calc(100% + 3px); left:0; right:0; background:#252526; border:1px solid #3e3e42; border-radius:6px; z-index:9999; overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,0.5); max-height:300px; overflow-y:auto;">
+                                        <!-- Select All / Deselect All -->
+                                        <div onclick="toggleAllSearchTypesChaimae()" style="display:flex; align-items:center; gap:0.6rem; padding:0.55rem 0.7rem; cursor:pointer; background:#2a2a2e; border-bottom:2px solid #3e3e42; transition:background 0.12s;" onmouseover="this.style.background='#323235'" onmouseout="this.style.background='#2a2a2e'">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="2.5" style="flex-shrink:0;"><polyline points="20 6 9 17 4 12"/></svg>
+                                            <span id="searchTypeToggleAllTextChaimae" style="color:#4caf50; font-size:0.82rem; font-weight:600;">Sélectionner tout</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeChaimae('numero')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckNumeroChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">📄 N° Document</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeChaimae('order')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckOrderChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">📋 N° Order</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeChaimae('bon_livraison')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckBonLivraisonChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">📦 Bon de livraison</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeChaimae('client')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckClientChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">👤 Client</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeChaimae('ice')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckIceChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">🏢 ICE</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeChaimae('product')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckProductChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">📦 Produit</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeChaimae('price')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckPriceChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">💰 Prix</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeChaimae('total_ht')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckTotalHtChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">💵 Total H.T</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeChaimae('total')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckTotalChaimae" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">💵 Total TTC</span>
+                                        </div>
+                                    </div>
+                                </div>
                                 <input type="text" id="searchInputChaimae" placeholder="Tapez votre recherche..." onkeyup="filterInvoicesChaimae()" style="width: 100%; padding: 0.75rem; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 4px; color: #ffffff; font-size: 0.95rem;">
                             </div>
                         </div>
@@ -164,16 +281,38 @@ function InvoicesListChaimaePage() {
                             </select>
                         </div>
                         
-                        <!-- Creation Method Filter -->
+                        <!-- Devis Conversion Filter -->
                         <div class="filter-group">
-                            <label>🔧 Méthode de création:</label>
-                            <select id="filterCreationMethodChaimae" onchange="filterInvoicesChaimae()">
+                            <label>🔄 Etat Devis:</label>
+                            <select id="filterDevisConversionMulti" onchange="filterInvoicesChaimae()">
                                 <option value="all">Tous</option>
-                                <option value="normal">Créé normalement</option>
-                                <option value="converted">Converti</option>
+                                <option value="converted">Convertis</option>
+                                <option value="not_converted">Non Convertis</option>
                             </select>
                         </div>
 
+                        <!-- AR Status Filter -->
+                        <div class="filter-group">
+                            <label>🕒 Accusé de Réception:</label>
+                            <select id="filterArStatusChaimae" onchange="filterInvoicesChaimae()">
+                                <option value="all">Tous</option>
+                                <option value="">— (vide)</option>
+                                <option value="sans_accuse">Sans accusé</option>
+                                <option value="en_attente">En attente</option>
+                                <option value="accuse">Accusé</option>
+                                <option value="done">Done</option>
+                            </select>
+                        </div>
+
+                        <!-- Featured Filter - Admins Only -->
+                        <div class="filter-group" id="featuredFilterGroupChaimae" style="display: none;">
+                            <label>⭐ Importance:</label>
+                            <select id="filterFeaturedChaimae" onchange="filterInvoicesChaimae()">
+                                <option value="all">Toutes</option>
+                                <option value="featured">⭐ Importantes</option>
+                                <option value="not_featured">Non importantes</option>
+                            </select>
+                        </div>
 
                         <!-- Status Filter (Seen/Unseen) - Admins Only -->
                         <div class="filter-group" id="statusFilterGroupChaimae" style="display: none;">
@@ -187,17 +326,6 @@ function InvoicesListChaimaePage() {
                                 </select>
                                 <span id="unseenBadgeChaimae" style="display: none; position: absolute; top: -8px; right: -8px; background: #f44336; color: white; border-radius: 50%; padding: 2px 6px; font-size: 10px; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">0</span>
                             </div>
-                        </div>
-
-                        <!-- AR Status Filter -->
-                        <div class="filter-group">
-                            <label>🕒 Accusé de Réception:</label>
-                            <select id="filterArStatusChaimae" onchange="filterInvoicesChaimae()">
-                                <option value="all">Tous</option>
-                                <option value="sans_accuse">Sans accusé</option>
-                                <option value="en_attente">En attente</option>
-                                <option value="accuse">Accusé</option>
-                            </select>
                         </div>
                         
                         <div class="filter-group">
@@ -307,14 +435,15 @@ function InvoicesListChaimaePage() {
                                     <th class="col-date-chaimae" onclick="sortTableChaimae('date')" style="cursor: pointer; user-select: none; width: 120px;" title="Cliquez pour trier">
                                         Date <span id="sortIconDateChaimae">⇅</span>
                                     </th>
-                                    <th onclick="sortTableChaimae('total_ttc')" style="cursor: pointer; user-select: none; width: 150px;" title="Cliquez pour trier">
-                                        Total TTC <span id="sortIconTotalTTCChaimae">⇅</span>
-                                    </th>
                                     <th class="col-totalHT-chaimae" onclick="sortTableChaimae('total_ht')" style="cursor: pointer; user-select: none; width: 130px;" title="Cliquez pour trier">
                                         Total HT <span id="sortIconTotalHTChaimae">⇅</span>
                                     </th>
+                                    <th onclick="sortTableChaimae('total_ttc')" style="cursor: pointer; user-select: none; width: 150px;" title="Cliquez pour trier">
+                                        Total TTC <span id="sortIconTotalTTCChaimae">⇅</span>
+                                    </th>
                                     <th class="col-createdByCombined-chaimae" style="width: 150px; text-align: center;">Par</th>
                                     <th style="width: 140px; text-align: center;">Accusé R.</th>
+                                    <th style="width: 200px; text-align: center;">💳 Paiement</th>
                                     <th style="width: 50px; text-align: center;">P.J</th>
                                     <th style="width: 150px; text-align: center;">Actions</th>
                                 </tr>
@@ -462,6 +591,12 @@ window.loadInvoicesChaimae = async function () {
         statusFilterGroup.style.display = isSuperUserChaimae ? 'block' : 'none';
     }
 
+    // Show/Hide Featured Filter based on admin status
+    const featuredFilterGroup = document.getElementById('featuredFilterGroupChaimae');
+    if (featuredFilterGroup) {
+        featuredFilterGroup.style.display = isSuperUserChaimae ? 'block' : 'none';
+    }
+
     try {
         // Get selected year from session or localStorage
         const sessionYear = sessionStorage.getItem('chaimae_current_year');
@@ -506,6 +641,20 @@ window.loadInvoicesChaimae = async function () {
             // Store ALL invoices (including pending "Unseen")
             allInvoicesChaimae = enrichedInvoices;
 
+            console.log('✅ [CHAIMAE] Invoices loaded successfully');
+            console.log('📊 [CHAIMAE] Total invoices:', allInvoicesChaimae.length);
+            console.log('🔍 [CHAIMAE] First invoice object:', allInvoicesChaimae[0]);
+            console.log('🔍 [CHAIMAE] Checking client_nom field:');
+            allInvoicesChaimae.slice(0, 5).forEach((inv, idx) => {
+                console.log(`   Invoice ${idx}: client_nom = "${inv.client_nom}" (type: ${typeof inv.client_nom})`);
+            });
+            
+            // Check all unique client_nom values
+            const allClientNoms = allInvoicesChaimae.map(inv => inv.client_nom);
+            console.log('📋 [CHAIMAE] All client_nom values:', allClientNoms);
+            const uniqueClients = [...new Set(allClientNoms.filter(Boolean))];
+            console.log('🎯 [CHAIMAE] Unique non-empty client_nom values:', uniqueClients.length, uniqueClients);
+
             // Calculate Unseen (Pending) count
             const unseenCount = allInvoicesChaimae.filter(inv => inv.validation_status === 'pending').length;
             const badge = document.getElementById('unseenBadgeChaimae');
@@ -517,8 +666,10 @@ window.loadInvoicesChaimae = async function () {
             // Display global invoices separately
             displayGlobalInvoicesChaimae(globalInvoices);
 
+            console.log('🔵 [CHAIMAE] About to call populateFiltersChaimae()...');
             // Populate filters
             await populateFiltersChaimae();
+            console.log('🟢 [CHAIMAE] populateFiltersChaimae() completed');
 
             // Apply filters
             filterInvoicesChaimae();
@@ -550,16 +701,15 @@ let selectedYearChaimae = '';
 // Populate filters and year cards
 async function populateFiltersChaimae() {
     // Get available years from database
+    let availableYears = [];
     try {
         const result = await window.electron.dbChaimae.getAvailableYears();
-
-        let availableYears = [];
         if (result.success && result.data.length > 0) {
             availableYears = result.data;
         } else {
             // Fallback: Get unique years from invoices
             const invoiceYears = [...new Set(allInvoicesChaimae.map(inv => {
-                return inv.year || new Date(inv.document_date).getFullYear();
+                return inv.year || (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
             }))];
 
             // Add current year and previous 2 years if not present
@@ -578,11 +728,54 @@ async function populateFiltersChaimae() {
     }
 
     // Get unique clients
-    const clients = [...new Set(allInvoicesChaimae.map(inv => inv.client_nom))].sort();
-    const clientSelect = document.getElementById('filterClientChaimae');
-    if (clientSelect) {
-        clientSelect.innerHTML = '<option value="">Tous</option>' +
-            clients.map(client => `<option value="${client}">${client}</option>`).join('');
+    console.log('🔍 [CHAIMAE] populateFiltersChaimae - allInvoicesChaimae count:', allInvoicesChaimae.length);
+    console.log('🔍 [CHAIMAE] Sample invoice:', allInvoicesChaimae[0]);
+    const clients = [...new Set(allInvoicesChaimae.map(inv => inv.client_nom).filter(Boolean))].sort();
+    console.log('🔍 [CHAIMAE] Unique clients found:', clients.length, clients);
+
+    // Initialize / refresh the multi-select filter dropdowns (Mois, Client, Statut de paiement)
+    const clientOptionsChaimae = clients.map(c => ({ value: c, label: c }));
+    if (window.MultiSelectFilter) {
+        if (!window.MultiSelectFilter.isInitialized('filterMonthChaimaeHost')) {
+            window.MultiSelectFilter.init('filterMonthChaimaeHost', {
+                placeholder: 'Tous',
+                onChange: () => filterInvoicesChaimae(),
+                options: [
+                    { value: '01', label: 'Janvier' }, { value: '02', label: 'Février' },
+                    { value: '03', label: 'Mars' }, { value: '04', label: 'Avril' },
+                    { value: '05', label: 'Mai' }, { value: '06', label: 'Juin' },
+                    { value: '07', label: 'Juillet' }, { value: '08', label: 'Août' },
+                    { value: '09', label: 'Septembre' }, { value: '10', label: 'Octobre' },
+                    { value: '11', label: 'Novembre' }, { value: '12', label: 'Décembre' }
+                ]
+            });
+        }
+        if (!window.MultiSelectFilter.isInitialized('filterPaymentStatusChaimaeHost')) {
+            window.MultiSelectFilter.init('filterPaymentStatusChaimaeHost', {
+                placeholder: 'Tous',
+                onChange: () => filterInvoicesChaimae(),
+                options: [
+                    { value: 'en attente de paiement', label: 'En attente' },
+                    { value: 'partiellement payé', label: 'Partiellement payé' },
+                    { value: 'payé', label: 'Payé' }
+                ]
+            });
+        }
+        if (!window.MultiSelectFilter.isInitialized('filterClientChaimaeHost')) {
+            window.MultiSelectFilter.init('filterClientChaimaeHost', {
+                placeholder: 'Tous',
+                onChange: () => filterInvoicesChaimae(),
+                options: clientOptionsChaimae
+            });
+        } else {
+            window.MultiSelectFilter.setOptions('filterClientChaimaeHost', clientOptionsChaimae);
+        }
+    }
+
+    const payYearSelect = document.getElementById('filterPaymentYearOnlyChaimae');
+    if (payYearSelect) {
+        payYearSelect.innerHTML = '<option value="">Choisir une année</option>' +
+            availableYears.map(year => `<option value="${year}">${year}</option>`).join('');
     }
 }
 
@@ -594,7 +787,7 @@ function renderYearCardsChaimae(years) {
     // Count invoices per year
     const yearCounts = {};
     allInvoicesChaimae.forEach(inv => {
-        const year = inv.year || new Date(inv.document_date).getFullYear();
+        const year = inv.year || (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
         yearCounts[year] = (yearCounts[year] || 0) + 1;
     });
 
@@ -665,7 +858,7 @@ function displayPendingInvoicesChaimae(invoices) {
             <td><span class="badge badge-${inv.document_type}">${inv.document_type}</span></td>
             <td><strong>${inv.document_numero}</strong></td>
             <td>${inv.client_nom || '-'}</td>
-            <td>${new Date(inv.document_date).toLocaleDateString('fr-FR')}</td>
+            <td>${(window.safeParseDate||function(d){return new Date(d)})(inv.document_date).toLocaleDateString('fr-FR')}</td>
             <td><strong>${formatNumberChaimae(inv.total_ttc)}</strong> DH</td>
             <td><span style="color:#2196f3;">${inv.created_by || '-'}</span></td>
             <td style="text-align:center;">
@@ -695,13 +888,20 @@ window.toggleValidationQueueChaimae = function () {
 };
 
 window.handleValidateInvoiceChaimae = async function (id, status) {
+    const currentUserChaimae = JSON.parse(localStorage.getItem('user') || '{}');
+    const isAdminViewerChaimae = currentUserChaimae.email === 'redouanerrebbahi99@gmail.com';
+    if (!isAdminViewerChaimae) {
+        window.notify?.error('Erreur', 'Action réservée à l\'admin', 3000);
+        return;
+    }
     const action = status === 'validated' ? 'valider' : 'rejeter';
     const confirmMessage = `Êtes-vous sûr de vouloir ${action} ce document ?`;
 
     const confirmed = await customConfirm('Confirmation', confirmMessage, status === 'validated' ? 'info' : 'warning');
     if (confirmed) {
         try {
-            const result = await window.electron.dbChaimae.validateInvoice(id, status);
+            const currentUserVal = JSON.parse(localStorage.getItem('user') || '{}');
+            const result = await window.electron.dbChaimae.validateInvoice(id, status, currentUserVal.email || '');
             if (result.success) {
                 window.notify.success('Succès', `Le document a été ${status === 'validated' ? 'validé' : 'rejeté'}.`);
                 loadInvoicesChaimae(); // Reload everything
@@ -743,7 +943,7 @@ function displayGlobalInvoicesChaimae(globalInvoices) {
     count.textContent = globalInvoices.length;
 
     tbody.innerHTML = globalInvoices.map(invoice => {
-        const date = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const date = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
         const totalTTC = formatNumberChaimae(invoice.total_ttc || 0);
 
         return `
@@ -903,16 +1103,16 @@ function displayInvoicesChaimae(invoices) {
 
         if (invoice.document_type === 'facture') {
             typeLabel = '📄 Facture';
-            badgeStyle = 'background: #e3f2fd; color: #1565c0; border: 1px solid #90caf9;';
+            badgeStyle = 'background: #4caf5020; color: #4caf50; border: 1px solid #4caf50;';
         } else if (invoice.document_type === 'devis') {
             typeLabel = '📋 Devis';
-            badgeStyle = 'background: #fff3e0; color: #ef6c00; border: 1px solid #ffcc80;';
+            badgeStyle = 'background: #2196f320; color: #2196f3; border: 1px solid #2196f3;';
         } else if (invoice.document_type === 'facture_globale') {
             typeLabel = '📦 Facture Globale';
-            badgeStyle = 'background: #f3e5f5; color: #7b1fa2; border: 1px solid #ce93d8;';
+            badgeStyle = 'background: #9c27b020; color: #ce93d8; border: 1px solid #9c27b0;';
         } else {
             typeLabel = '📦 Bon de livraison';
-            badgeStyle = 'background: #e0f2f1; color: #00695c; border: 1px solid #80cbc4;';
+            badgeStyle = 'background: #ff980020; color: #ff9800; border: 1px solid #ff9800;';
         }
 
         const typeBadgeHTML = `<span class="badge" style="${badgeStyle} padding: 4px 8px; border-radius: 6px; font-weight: 500; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 4px;">${typeLabel}</span>`;
@@ -927,10 +1127,10 @@ function displayInvoicesChaimae(invoices) {
                 final_numero: numero
             });
         }
-        const date = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const date = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         const totalHT = formatNumberChaimae(invoice.total_ht || 0);
-        const tva = invoice.tva_rate || 20;
+        const tva = (invoice.tva_rate !== undefined && invoice.tva_rate !== null && invoice.tva_rate !== '') ? invoice.tva_rate : 20;
         const totalTTC = formatNumberChaimae(invoice.total_ttc || 0);
 
         console.log('📊 Formatted values:', {
@@ -962,8 +1162,9 @@ function displayInvoicesChaimae(invoices) {
             additionalInfo += `<div style="font-size: 0.85rem; color: #9c27b0; margin-top: 0.25rem;">📦 ${invoice.bon_count} Bons de livraison</div>`;
         }
 
-        // Determine row class based on creation method
-        const isUnseen = invoice.validation_status === 'pending';
+        // Show red/yellow indicators - but NOT for invoices created by current user
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        const isUnseen = invoice.validation_status === 'pending' && invoice.created_by_user_id !== currentUser.id;
         const isModified = invoice.is_modified === true;
 
         // Determine row style
@@ -987,8 +1188,14 @@ function displayInvoicesChaimae(invoices) {
         return `
             <tr class="${rowClass}" style="${rowStyle}">
                 <td style="text-align: center; padding: 1rem 0.75rem; border-right: 1px solid #3e3e42;">
-                    <input type="checkbox" class="invoice-checkbox-chaimae" data-invoice-id="${invoice.id}" 
-                           style="width: 18px; height: 18px; cursor: pointer;">
+                    <div style="display: flex; align-items: center; gap: 0.4rem; justify-content: center;">
+                        <input type="checkbox" class="invoice-checkbox-chaimae" data-invoice-id="${invoice.id}" 
+                               style="width: 18px; height: 18px; cursor: pointer;">
+                        ${isSuperUserChaimae ? `<span onclick="event.stopPropagation(); toggleFeaturedChaimae(${invoice.id}, this)" 
+                              style="cursor: pointer; font-size: 1.2rem; transition: all 0.2s; filter: ${invoice.is_featured ? 'none' : 'grayscale(1) opacity(0.3)'};" 
+                              title="${invoice.is_featured ? 'Retirer des importantes' : 'Marquer comme importante'}"
+                              data-featured="${invoice.is_featured ? '1' : '0'}">${invoice.is_featured ? '⭐' : '☆'}</span>` : ''}
+                    </div>
                 </td>
                 <td style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42;">${typeBadgeHTML}</td>
                 <td style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42;">
@@ -998,23 +1205,37 @@ function displayInvoicesChaimae(invoices) {
                 <td style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42; color: #cccccc;">${invoice.client_nom}</td>
                 <td class="col-ice-chaimae-body" style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42; ${columnVisibilityChaimae.ice ? '' : 'display: none;'}"><small style="color: #999;">${invoice.client_ice || '-'}</small></td>
                 <td style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42; color: #cccccc;">${date}</td>
-                <td style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42;"><strong style="color: #4caf50;">${totalTTC} DH</strong></td>
                 <td style="text-align: left; padding: 1rem 0.75rem; border-right: 1px solid #3e3e42;" class="col-totalHT-chaimae"><strong style="color: #cccccc;">${totalHT} DH</strong></td>
+                <td style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42;"><strong style="color: #4caf50;">${totalTTC} DH</strong></td>
                 <td style="padding: 0.5rem; border-right: 1px solid #3e3e42; text-align: center; white-space: nowrap; font-size: 0.85rem;" class="col-createdByCombined-chaimae">
                     <div style="display: flex; flex-direction: column; gap: 0.2rem;">
                         <span style="color: #2196f3; font-weight: bold;">👤 Créé par: ${invoice.created_by_user_name || invoice.created_by || '-'}</span>
-                         ${invoice.validation_status === 'pending' && invoice.updated_by_user_name && invoice.updated_by_user_name !== invoice.created_by_user_name ?
+                         ${isModified && invoice.updated_by_user_name && invoice.updated_by_user_name !== invoice.created_by_user_name ?
                 `<span style="color: #ff9800; font-weight: bold;">📝 Modifié par: ${invoice.updated_by_user_name}</span>` : ''}
                         ${invoice.delivered_by ? `<span style="color: #ff9800;">📦 Livré par: ${invoice.delivered_by}</span>` : ''}
                     </div>
                 </td>
                 <td style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42; text-align: center;">
-                    <select onchange="updateArStatusChaimae(${invoice.id}, this.value)" 
-                            style="padding: 0.4rem; background: ${invoice.ar_status === 'accuse' ? '#1b5e20' : invoice.ar_status === 'en_attente' ? '#e65100' : '#424242'}; color: white; border: none; border-radius: 4px; font-size: 0.85rem; cursor: pointer; width: 100%;">
-                        <option value="sans_accuse" ${invoice.ar_status === 'sans_accuse' ? 'selected' : ''}>Sans accusé</option>
-                        <option value="en_attente" ${invoice.ar_status === 'en_attente' ? 'selected' : ''}>En attente</option>
-                        <option value="accuse" ${invoice.ar_status === 'accuse' ? 'selected' : ''}>Accusé</option>
-                    </select>
+                    ${invoice.document_type === 'devis' ? '<span style="color:#666;">—</span>' : `<select onchange="this.style.background=this.value==='accuse'?'#4caf50':this.value==='en_attente'?'#ff9800':this.value==='sans_accuse'?'#f44336':this.value==='done'?'#2196f3':'#424242'; updateArStatusChaimae(${invoice.id}, this.value)" 
+                            style="padding: 0.4rem; background: ${invoice.ar_status === 'accuse' ? '#4caf50' : (invoice.ar_status === 'en_attente' ? '#ff9800' : (invoice.ar_status === 'sans_accuse' ? '#f44336' : (invoice.ar_status === 'done' ? '#2196f3' : '#424242')))}; color: white; border: none; border-radius: 4px; font-size: 0.85rem; cursor: pointer; width: 100%;">
+                        <option value="" ${!invoice.ar_status ? 'selected' : ''} style="background: #424242; color: #fff;"></option>
+                        <option value="sans_accuse" ${invoice.ar_status === 'sans_accuse' ? 'selected' : ''} style="background: #f44336; color: #fff;">Sans accusé</option>
+                        <option value="en_attente" ${invoice.ar_status === 'en_attente' ? 'selected' : ''} style="background: #424242; color: #ff9800;">En attente</option>
+                        <option value="accuse" ${invoice.ar_status === 'accuse' ? 'selected' : ''} style="background: #424242; color: #4caf50;">Accusé</option>
+                        <option value="done" ${invoice.ar_status === 'done' ? 'selected' : ''} style="background: #424242; color: #2196f3;">Done</option>
+                    </select>`}
+                </td>
+                <td style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42; text-align: center;">
+                    ${invoice.document_type === 'facture' ? `<div onclick="event.stopPropagation()" style="text-align:center;">
+                        <select onchange="window.handlePaymentChangeChaimae('${invoice.id}', this.value, this, '${(invoice.payment_status || '').replace(/'/g, "\\'")}')"
+                            style="padding: 0.4rem; background: ${(invoice.payment_status === 'payé') ? '#4caf50' : (invoice.payment_status === 'partiellement payé') ? '#f57f17' : '#f44336'}; color: ${(invoice.payment_status === 'partiellement payé') ? '#fff59d' : 'white'}; border: none; border-radius: 4px; font-size: 0.85rem; cursor: pointer; width: 100%; transition: background 0.3s;"
+                            onclick="event.stopPropagation()">
+                        <option value="en attente de paiement" ${invoice.payment_status !== 'payé' && invoice.payment_status !== 'partiellement payé' ? 'selected' : ''} style="background: #424242; color: #f44336;">En attente de paiement</option>
+                        <option value="partiellement payé" ${invoice.payment_status === 'partiellement payé' ? 'selected' : ''} style="background: #424242; color: #f57f17;">Paiement Partiel</option>
+                        <option value="payé" ${invoice.payment_status === 'payé' ? 'selected' : ''} style="background: #424242; color: #4caf50;">Payé</option>
+                        </select>
+                        ${(invoice.payment_status === 'payé' || invoice.payment_status === 'partiellement payé') && invoice.payment_method ? `<div style="font-size:0.7rem;color:#81c784;margin-top:2px;">${invoice.payment_method}</div>` : ''}
+                    </div>` : '<span style="color:#666;">—</span>'}
                 </td>
                 <td style="padding: 1rem 0.75rem; border-right: 1px solid #3e3e42; text-align: center;">
                     <div id="attachmentIndicator-${invoice.id}" onclick="viewAttachmentsChaimae(${invoice.id})" style="cursor: pointer;">
@@ -1042,7 +1263,7 @@ function displayInvoicesChaimae(invoices) {
                                 <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/>
                             </svg>
                         </button>
-                        <button class="btn-icon btn-download" onclick="window.downloadInvoicePDF(${invoice.id})" title="Télécharger PDF">
+                        <button class="btn-icon btn-download" onclick="window.downloadInvoicePDFChaimae(${invoice.id})" title="Télécharger PDF">
                             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                                 <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
                                 <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
@@ -1160,6 +1381,254 @@ window.changeItemsPerPageChaimae = function () {
     displayInvoicesChaimae(filteredInvoicesChaimae);
 }
 
+// Toggle Type dropdown (unified)
+window.toggleTypeDropdownChaimae = function() {
+    const dropdown = document.getElementById('typeDropdownChaimae');
+    const display  = document.getElementById('typeDropdownDisplayChaimae');
+    const arrow    = document.getElementById('typeDropdownArrowChaimae');
+    if (!dropdown) return;
+    const isOpen = dropdown.style.display !== 'none';
+    dropdown.style.display = isOpen ? 'none' : 'block';
+    if (display) {
+        display.style.borderColor  = isOpen ? '#3e3e42' : '#4caf50';
+        display.style.background   = isOpen ? '#252526' : '#2a2a2e';
+    }
+    if (arrow) arrow.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(180deg)';
+}
+
+// Close dropdown when clicking outside
+document.addEventListener('click', function(e) {
+    const wrapper = document.getElementById('typeDropdownWrapperChaimae');
+    const dropdown = document.getElementById('typeDropdownChaimae');
+    const display  = document.getElementById('typeDropdownDisplayChaimae');
+    if (wrapper && dropdown && !wrapper.contains(e.target)) {
+        dropdown.style.display = 'none';
+        if (display) display.style.borderColor = '#3e3e42';
+    }
+});
+
+// Update Type selection text
+window.updateTypeSelectionChaimae = function() {
+    filterInvoicesChaimae();
+}
+
+// Handle select change for Type de document - syncs toggle buttons visually
+window.onTypeSelectChaimae = function(value) {
+    const map = {
+        'facture':       { btn: 'typeToggleFactureChaimae', check: 'typeCheckFactureChaimae' },
+        'devis':         { btn: 'typeToggleDevisChaimae',   check: 'typeCheckDevisChaimae'   },
+        'bon_livraison': { btn: 'typeToggleBLChaimae',      check: 'typeCheckBLChaimae'      }
+    };
+    Object.entries(map).forEach(([type, ids]) => {
+        const btn   = document.getElementById(ids.btn);
+        const check = document.getElementById(ids.check);
+        const active = (value === type);
+        if (btn) {
+            btn.dataset.active = active ? 'true' : 'false';
+            btn.style.background   = active ? 'rgba(76,175,80,0.12)' : '#1e1e1e';
+            btn.style.borderColor  = active ? '#4caf50' : '#3e3e42';
+            btn.style.color        = active ? '#fff' : '#aaa';
+        }
+        if (check) {
+            check.style.background  = active ? '#4caf50' : 'transparent';
+            check.style.borderColor = active ? '#4caf50' : '#3e3e42';
+            check.textContent       = active ? '\u2713' : '';
+        }
+    });
+    filterInvoicesChaimae();
+};
+
+// Toggle type checkbox inside unified dropdown
+window.toggleTypeChaimae = function(type) {
+    const map = {
+        'facture':       { btn: 'typeToggleFactureChaimae', check: 'typeCheckFactureChaimae' },
+        'devis':         { btn: 'typeToggleDevisChaimae',   check: 'typeCheckDevisChaimae'   },
+        'bon_livraison': { btn: 'typeToggleBLChaimae',      check: 'typeCheckBLChaimae'      }
+    };
+    const ids = map[type];
+    if (!ids) return;
+    const btn   = document.getElementById(ids.btn);
+    const check = document.getElementById(ids.check);
+    if (!check) return;
+
+    const isActive = btn ? btn.dataset.active === 'true' : check.dataset.active === 'true';
+    const nowActive = !isActive;
+
+    if (btn) btn.dataset.active = nowActive ? 'true' : 'false';
+    check.dataset.active = nowActive ? 'true' : 'false';
+    check.style.background  = nowActive ? '#4caf50' : 'transparent';
+    check.style.borderColor = nowActive ? '#4caf50' : '#3e3e42';
+    check.textContent       = nowActive ? '\u2713' : '';
+
+    // Update display text
+    const labels = { facture: 'Factures', devis: 'Devis', bon_livraison: 'Bon de livraison' };
+    const activeTypes = Object.keys(map).filter(t => {
+        const b = document.getElementById(map[t].btn);
+        const c = document.getElementById(map[t].check);
+        return (b ? b.dataset.active : c?.dataset.active) === 'true';
+    });
+    const textEl = document.getElementById('typeSelectedTextChaimae');
+    if (textEl) {
+        if (activeTypes.length === 0) textEl.textContent = 'Tous les types';
+        else if (activeTypes.length === 1) textEl.textContent = labels[activeTypes[0]];
+        else textEl.textContent = activeTypes.map(t => labels[t]).join(', ');
+    }
+
+    filterInvoicesChaimae();
+};
+
+// Toggle Search Type dropdown
+window.toggleSearchTypeDropdownChaimae = function() {
+    const dropdown = document.getElementById('searchTypeDropdownChaimae');
+    const display  = document.getElementById('searchTypeDropdownDisplayChaimae');
+    const arrow    = document.getElementById('searchTypeDropdownArrowChaimae');
+    if (!dropdown) return;
+    const isOpen = dropdown.style.display !== 'none';
+    dropdown.style.display = isOpen ? 'none' : 'block';
+    if (display) {
+        display.style.borderColor  = isOpen ? '#3e3e42' : '#4caf50';
+        display.style.background   = isOpen ? '#252526' : '#2a2a2e';
+    }
+    if (arrow) arrow.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(180deg)';
+}
+
+// Close search type dropdown when clicking outside
+document.addEventListener('click', function(e) {
+    const wrapper = document.getElementById('searchTypeDropdownWrapperChaimae');
+    const dropdown = document.getElementById('searchTypeDropdownChaimae');
+    const display  = document.getElementById('searchTypeDropdownDisplayChaimae');
+    if (wrapper && dropdown && !wrapper.contains(e.target)) {
+        dropdown.style.display = 'none';
+        if (display) {
+            display.style.borderColor = '#3e3e42';
+            display.style.background = '#252526';
+        }
+        const arrow = document.getElementById('searchTypeDropdownArrowChaimae');
+        if (arrow) arrow.style.transform = 'rotate(0deg)';
+    }
+});
+
+// Toggle all search types (Select All / Deselect All)
+window.toggleAllSearchTypesChaimae = function() {
+    const map = {
+        'numero': 'searchTypeCheckNumeroChaimae',
+        'order': 'searchTypeCheckOrderChaimae',
+        'bon_livraison': 'searchTypeCheckBonLivraisonChaimae',
+        'client': 'searchTypeCheckClientChaimae',
+        'ice': 'searchTypeCheckIceChaimae',
+        'product': 'searchTypeCheckProductChaimae',
+        'price': 'searchTypeCheckPriceChaimae',
+        'total_ht': 'searchTypeCheckTotalHtChaimae',
+        'total': 'searchTypeCheckTotalChaimae'
+    };
+    
+    // Check if all are currently selected
+    const allSelected = Object.values(map).every(id => {
+        const check = document.getElementById(id);
+        return check?.dataset.active === 'true';
+    });
+    
+    // Toggle all to opposite state
+    const newState = !allSelected;
+    
+    Object.values(map).forEach(id => {
+        const check = document.getElementById(id);
+        if (check) {
+            check.dataset.active = newState ? 'true' : 'false';
+            check.style.background = newState ? '#4caf50' : 'transparent';
+            check.style.borderColor = newState ? '#4caf50' : '#555';
+            check.textContent = newState ? '\u2713' : '';
+        }
+    });
+    
+    // Update toggle all button text
+    const toggleAllText = document.getElementById('searchTypeToggleAllTextChaimae');
+    if (toggleAllText) {
+        toggleAllText.textContent = newState ? 'Désélectionner tout' : 'Sélectionner tout';
+    }
+    
+    // Update display text
+    const textEl = document.getElementById('searchTypeSelectedTextChaimae');
+    if (textEl) {
+        if (newState) {
+            textEl.textContent = 'Tous les champs';
+        } else {
+            textEl.textContent = 'Tous les champs';
+        }
+    }
+    
+    filterInvoicesChaimae();
+};
+
+// Toggle search type checkbox
+window.toggleSearchTypeChaimae = function(type) {
+    const map = {
+        'numero': 'searchTypeCheckNumeroChaimae',
+        'order': 'searchTypeCheckOrderChaimae',
+        'bon_livraison': 'searchTypeCheckBonLivraisonChaimae',
+        'client': 'searchTypeCheckClientChaimae',
+        'ice': 'searchTypeCheckIceChaimae',
+        'product': 'searchTypeCheckProductChaimae',
+        'price': 'searchTypeCheckPriceChaimae',
+        'total_ht': 'searchTypeCheckTotalHtChaimae',
+        'total': 'searchTypeCheckTotalChaimae'
+    };
+    
+    const checkId = map[type];
+    if (!checkId) return;
+    
+    const check = document.getElementById(checkId);
+    if (!check) return;
+
+    const isActive = check.dataset.active === 'true';
+    const nowActive = !isActive;
+
+    check.dataset.active = nowActive ? 'true' : 'false';
+    check.style.background  = nowActive ? '#4caf50' : 'transparent';
+    check.style.borderColor = nowActive ? '#4caf50' : '#555';
+    check.textContent       = nowActive ? '\u2713' : '';
+
+    // Update display text
+    const labels = {
+        'numero': 'N° Document',
+        'order': 'N° Order',
+        'bon_livraison': 'Bon de livraison',
+        'client': 'Client',
+        'ice': 'ICE',
+        'product': 'Produit',
+        'price': 'Prix',
+        'total_ht': 'Total H.T',
+        'total': 'Total TTC'
+    };
+    
+    const activeTypes = Object.keys(map).filter(t => {
+        const c = document.getElementById(map[t]);
+        return c?.dataset.active === 'true';
+    });
+    
+    const textEl = document.getElementById('searchTypeSelectedTextChaimae');
+    if (textEl) {
+        if (activeTypes.length === 0) {
+            textEl.textContent = 'Tous les champs';
+        } else if (activeTypes.length === 1) {
+            textEl.textContent = labels[activeTypes[0]];
+        } else if (activeTypes.length === 2) {
+            textEl.textContent = activeTypes.map(t => labels[t]).join(', ');
+        } else {
+            textEl.textContent = activeTypes.length + ' champs sélectionnés';
+        }
+    }
+    
+    // Update toggle all button text based on selection state
+    const allSelected = activeTypes.length === Object.keys(map).length;
+    const toggleAllText = document.getElementById('searchTypeToggleAllTextChaimae');
+    if (toggleAllText) {
+        toggleAllText.textContent = allSelected ? 'Désélectionner tout' : 'Sélectionner tout';
+    }
+
+    filterInvoicesChaimae();
+};
+
 // Go to specific page
 window.goToPageChaimae = function (page) {
     currentPageChaimae = page;
@@ -1183,15 +1652,39 @@ window.changePaginationPageChaimae = function (direction) {
 
 // Filter invoices
 window.filterInvoicesChaimae = function () {
-    const typeFilter = document.getElementById('filterTypeChaimae')?.value || '';
+    // Read active types from unified dropdown checkboxes
+    const checkIdMap = { facture:'typeCheckFactureChaimae', devis:'typeCheckDevisChaimae', bon_livraison:'typeCheckBLChaimae' };
+    const selectedTypes = ['facture','devis','bon_livraison'].filter(t => {
+        const el = document.getElementById(checkIdMap[t]);
+        return el && (el.dataset.active === 'true' || document.getElementById({ facture:'typeToggleFactureChaimae', devis:'typeToggleDevisChaimae', bon_livraison:'typeToggleBLChaimae' }[t])?.dataset.active === 'true');
+    });
     const filterStatus = document.getElementById('filterStatusChaimae')?.value || 'all';
     const filterAttachments = document.getElementById('filterAttachmentsChaimae')?.value || 'all';
     const filterCreationMethod = document.getElementById('filterCreationMethodChaimae')?.value || 'all';
 
-    const filterArStatus = document.getElementById('filterArStatusChaimae')?.value || 'all';
-    const monthFilter = document.getElementById('filterMonthChaimae')?.value || '';
-    const clientFilter = document.getElementById('filterClientChaimae')?.value || '';
-    const searchType = document.getElementById('searchTypeChaimae')?.value || 'all';
+    const filterArStatusEl = document.getElementById('filterArStatusChaimae');
+    const filterArStatus = filterArStatusEl ? filterArStatusEl.value : 'all';
+    console.log('🔍 [CHAIMAE] AR Filter value:', JSON.stringify(filterArStatus), 'Type:', typeof filterArStatus);
+    const selectedMonthsChaimae = window.MultiSelectFilter ? window.MultiSelectFilter.getValues('filterMonthChaimaeHost') : [];
+    const selectedClientsChaimae = window.MultiSelectFilter ? window.MultiSelectFilter.getValues('filterClientChaimaeHost') : [];
+    const selectedPaymentStatusesChaimae = window.MultiSelectFilter ? window.MultiSelectFilter.getValues('filterPaymentStatusChaimaeHost') : [];
+    const paymentMethodFilter = document.getElementById('filterPaymentMethodChaimae')?.value || '';
+    
+    // Get selected search types from dropdown checkboxes
+    const searchTypes = {
+        numero: document.getElementById('searchTypeCheckNumeroChaimae')?.dataset.active === 'true',
+        order: document.getElementById('searchTypeCheckOrderChaimae')?.dataset.active === 'true',
+        bon_livraison: document.getElementById('searchTypeCheckBonLivraisonChaimae')?.dataset.active === 'true',
+        client: document.getElementById('searchTypeCheckClientChaimae')?.dataset.active === 'true',
+        ice: document.getElementById('searchTypeCheckIceChaimae')?.dataset.active === 'true',
+        product: document.getElementById('searchTypeCheckProductChaimae')?.dataset.active === 'true',
+        price: document.getElementById('searchTypeCheckPriceChaimae')?.dataset.active === 'true',
+        total_ht: document.getElementById('searchTypeCheckTotalHtChaimae')?.dataset.active === 'true',
+        total: document.getElementById('searchTypeCheckTotalChaimae')?.dataset.active === 'true'
+    };
+    
+    // Check if any search type is selected
+    const hasSearchTypes = Object.values(searchTypes).some(v => v);
     const searchText = document.getElementById('searchInputChaimae')?.value.toLowerCase() || '';
 
     const filtered = allInvoicesChaimae.filter(invoice => {
@@ -1208,8 +1701,8 @@ window.filterInvoicesChaimae = function () {
             if (!isModified) return false;
         }
 
-        // Type filter
-        if (typeFilter && invoice.document_type !== typeFilter) return false;
+        // Type filter (multi-select)
+        if (selectedTypes.length > 0 && !selectedTypes.includes(invoice.document_type)) return false;
 
         // Attachments filter
         if (filterAttachments === 'with' && (invoice.attachment_count || 0) === 0) return false;
@@ -1221,101 +1714,190 @@ window.filterInvoicesChaimae = function () {
 
 
 
-        // AR Status filter
-        if (filterArStatus !== 'all' && (invoice.ar_status || 'sans_accuse') !== filterArStatus) return false;
+        // AR Status filter (exclude devis - they don't have AR status)
+        if (filterArStatus !== 'all') {
+            if (invoice.document_type === 'devis') return false;
+            
+            // Normalize both values: treat null/undefined/empty string as empty
+            const arVal = (invoice.ar_status === null || invoice.ar_status === undefined || invoice.ar_status === '') ? '' : invoice.ar_status;
+            const filterVal = (filterArStatus === null || filterArStatus === undefined || filterArStatus === '') ? '' : filterArStatus;
+            
+            if (arVal !== filterVal) {
+                console.log(`  ❌ [CHAIMAE] Invoice ${invoice.id} (${invoice.document_type}): ar_status=${JSON.stringify(invoice.ar_status)} normalized=${JSON.stringify(arVal)} vs filter=${JSON.stringify(filterVal)}`);
+                return false;
+            }
+        }
+
+        // Payment status filter (multi-select; empty = all)
+        if (selectedPaymentStatusesChaimae.length > 0) {
+            if (invoice.document_type !== 'facture') return false;
+            if (!selectedPaymentStatusesChaimae.includes(invoice.payment_status || 'en attente de paiement')) return false;
+        }
+
+        // Payment method filter
+        if (paymentMethodFilter) {
+            if (invoice.document_type !== 'facture') return false;
+            if ((invoice.payment_method || '') !== paymentMethodFilter) return false;
+        }
+
+        // Featured filter
+        const filterFeatured = document.getElementById('filterFeaturedChaimae')?.value || 'all';
+        if (filterFeatured === 'featured') {
+            if (!(invoice.is_featured === 1 || invoice.is_featured === true)) return false;
+        } else if (filterFeatured === 'not_featured') {
+            if (invoice.is_featured === 1 || invoice.is_featured === true) return false;
+        }
 
         // Year filter (from card selection)
         if (selectedYearChaimae) {
-            const invoiceYear = invoice.year || new Date(invoice.document_date).getFullYear();
+            const invoiceYear = invoice.year || (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).getFullYear();
             if (invoiceYear.toString() !== selectedYearChaimae) return false;
         }
 
-        // Month filter
-        if (monthFilter) {
-            const invoiceMonth = String(new Date(invoice.document_date).getMonth() + 1).padStart(2, '0');
-            if (invoiceMonth !== monthFilter) return false;
+        // Month filter (multi-select; empty = all)
+        if (selectedMonthsChaimae.length > 0) {
+            const invoiceMonth = String((window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).getMonth() + 1).padStart(2, '0');
+            if (!selectedMonthsChaimae.includes(invoiceMonth)) return false;
         }
 
-        // Client filter
-        if (clientFilter && invoice.client_nom !== clientFilter) return false;
+        // Payment Date Dynamic Filter
+        const paymentType = document.getElementById('filterPaymentTypeChaimae')?.value || 'none';
+        if (paymentType !== 'none') {
+            const resolvedPaymentDateChaimae = invoice.payment_date || ((invoice.payment_status === 'payé' || invoice.payment_status === 'partiellement payé') ? invoice.document_date : '');
+            if (!resolvedPaymentDateChaimae) return false;
+            const pDates = resolvedPaymentDateChaimae.split(',').map(d => d.trim()).filter(d => d);
+            if (pDates.length === 0) return false;
 
-        // Search filter
+            if (paymentType === 'month_year') {
+                const val = document.getElementById('filterPaymentMonthYearChaimae')?.value;
+                if (val) {
+                    const match = pDates.some(pd => pd.startsWith(val));
+                    console.log(`[Chaimae Filter] month_year: invoice ID ${invoice.id}, pDates:`, pDates, `val:`, val, `match:`, match);
+                    if (!match) return false;
+                }
+            } else if (paymentType === 'year') {
+                const val = document.getElementById('filterPaymentYearOnlyChaimae')?.value;
+                if (val) {
+                    const match = pDates.some(pd => pd.startsWith(val));
+                    console.log(`[Chaimae Filter] year: invoice ID ${invoice.id}, pDates:`, pDates, `val:`, val, `match:`, match);
+                    if (!match) return false;
+                }
+            } else if (paymentType === 'exact') {
+                const val = document.getElementById('filterPaymentExactChaimae')?.value;
+                if (val) {
+                    const match = pDates.some(pd => pd === val);
+                    console.log(`[Chaimae Filter] exact: invoice ID ${invoice.id}, pDates:`, pDates, `val:`, val, `match:`, match);
+                    if (!match) return false;
+                }
+            } else if (paymentType === 'range') {
+                const start = document.getElementById('filterPaymentStartChaimae')?.value;
+                const end = document.getElementById('filterPaymentEndChaimae')?.value;
+                if (start || end) {
+                    const match = pDates.some(pd => {
+                        let ok = true;
+                        if (start && pd < start) ok = false;
+                        if (end && pd > end) ok = false;
+                        return ok;
+                    });
+                    console.log(`[Chaimae Filter] range: invoice ID ${invoice.id}, pDates:`, pDates, `start:`, start, `end:`, end, `match:`, match);
+                    if (!match) return false;
+                }
+            }
+        }
+
+        // Client filter (multi-select; empty = all)
+        if (selectedClientsChaimae.length > 0 && !selectedClientsChaimae.includes(invoice.client_nom)) return false;
+
+        // Search filter with multi-field support
         if (searchText) {
             const numero = (invoice.document_numero || invoice.document_numero_devis || '').toLowerCase();
             const numeroBL = (invoice.document_numero_bl || '').toLowerCase();
-            const order = (invoice.document_numero_Order || '').toLowerCase();
+            const order = (invoice.document_numero_Order || invoice.document_numero_order || '').toLowerCase();
             const bonLivraison = (invoice.document_bon_de_livraison || '').toLowerCase();
             const bonCommande = (invoice.document_numero_commande || '').toLowerCase();
             const client = invoice.client_nom.toLowerCase();
             const ice = (invoice.client_ice || '').toLowerCase();
             const totalTTC = (invoice.total_ttc || 0).toString();
+            const totalHT = (invoice.total_ht || 0).toString();
 
-            // Search in products
+            // Search in products and prices
             const productsText = invoice.products ?
                 invoice.products.map(p => (p.designation || '').toLowerCase()).join(' ') : '';
-            const pricesText = invoice.products ?
-                invoice.products.map(p => (p.prix_unitaire_ht || 0).toString()).join(' ') : '';
+            
+            // For price search, check each product price individually
+            const hasPriceMatch = invoice.products ? 
+                invoice.products.some(p => {
+                    const price = (p.prix_unitaire_ht || 0).toString();
+                    return price.includes(searchText);
+                }) : false;
 
-            switch (searchType) {
-                case 'numero':
-                    if (!numero.includes(searchText) && !numeroBL.includes(searchText)) return false;
-                    break;
-                case 'order':
-                    // Search in both Facture (document_numero_Order) and Bon de livraison (document_numero_commande)
-                    if (!order.includes(searchText) && !bonCommande.includes(searchText)) return false;
-                    break;
-                case 'bon_livraison':
-                    // Search in both document_bon_de_livraison (for Facture) and document_numero_bl (for Bon de livraison type)
-                    if (!bonLivraison.includes(searchText) && !numeroBL.includes(searchText)) return false;
-                    break;
-                case 'bon_commande':
-                    if (!bonCommande.includes(searchText)) return false;
-                    break;
-                case 'client':
-                    if (!client.includes(searchText)) return false;
-                    break;
-                case 'ice':
-                    if (!ice.includes(searchText)) return false;
-                    break;
-                case 'product':
-                    if (!productsText.includes(searchText)) return false;
-                    break;
-                case 'price':
-                    if (!pricesText.includes(searchText)) return false;
-                    break;
-                case 'total_ht':
-                    // Search from the beginning of the number
-                    const searchNumberHT = searchText.trim();
-                    const totalHTStr = (invoice.total_ht || 0).toString();
+            // If no search types selected, search in ALL fields
+            if (!hasSearchTypes) {
+                if (!numero.includes(searchText) &&
+                    !numeroBL.includes(searchText) &&
+                    !order.includes(searchText) &&
+                    !bonCommande.includes(searchText) &&
+                    !bonLivraison.includes(searchText) &&
+                    !client.includes(searchText) &&
+                    !ice.includes(searchText) &&
+                    !productsText.includes(searchText) &&
+                    !hasPriceMatch &&
+                    !totalHT.includes(searchText) &&
+                    !totalTTC.includes(searchText)) {
+                    return false;
+                }
+            } else {
+                // Search ONLY in selected fields (OR logic - match any selected field)
+                let matchFound = false;
 
-                    // Check if total HT starts with the search number
-                    if (!totalHTStr.startsWith(searchNumberHT)) return false;
-                    break;
-                case 'total':
-                    // Search from the beginning of the number
-                    const searchNumber = searchText.trim();
-                    const totalStr = (invoice.total_ttc || 0).toString();
-
-                    // Check if total starts with the search number
-                    if (!totalStr.startsWith(searchNumber)) return false;
-                    break;
-                default:
-                    // Search in ALL fields when "Tout" is selected
-                    const totalHT = (invoice.total_ht || 0).toString();
-
-                    if (!numero.includes(searchText) &&
-                        !numeroBL.includes(searchText) &&
-                        !order.includes(searchText) &&
-                        !bonLivraison.includes(searchText) &&
-                        !bonCommande.includes(searchText) &&
-                        !client.includes(searchText) &&
-                        !ice.includes(searchText) &&
-                        !productsText.includes(searchText) &&
-                        !pricesText.includes(searchText) &&
-                        !totalHT.includes(searchText) &&
-                        !totalTTC.includes(searchText)) {
-                        return false;
+                if (searchTypes.numero) {
+                    if (numero.includes(searchText) || numeroBL.includes(searchText)) {
+                        matchFound = true;
                     }
+                }
+                if (searchTypes.order) {
+                    if (order.includes(searchText) || bonCommande.includes(searchText)) {
+                        matchFound = true;
+                    }
+                }
+                if (searchTypes.bon_livraison) {
+                    if (bonLivraison.includes(searchText) || numeroBL.includes(searchText)) {
+                        matchFound = true;
+                    }
+                }
+                if (searchTypes.client) {
+                    if (client.includes(searchText)) {
+                        matchFound = true;
+                    }
+                }
+                if (searchTypes.ice) {
+                    if (ice.includes(searchText)) {
+                        matchFound = true;
+                    }
+                }
+                if (searchTypes.product) {
+                    if (productsText.includes(searchText)) {
+                        matchFound = true;
+                    }
+                }
+                if (searchTypes.price) {
+                    if (hasPriceMatch) {
+                        matchFound = true;
+                    }
+                }
+                if (searchTypes.total_ht) {
+                    if (totalHT.includes(searchText)) {
+                        matchFound = true;
+                    }
+                }
+                if (searchTypes.total) {
+                    if (totalTTC.includes(searchText)) {
+                        matchFound = true;
+                    }
+                }
+
+                // If no match found in any selected field, exclude this invoice
+                if (!matchFound) return false;
             }
         }
 
@@ -1329,15 +1911,53 @@ window.filterInvoicesChaimae = function () {
 
 // Reset filters
 window.resetFiltersChaimae = function () {
-    document.getElementById('filterTypeChaimae').value = '';
+    // Reset type select
+    const selectEl = document.getElementById('typeSelectChaimae');
+    if (selectEl) selectEl.value = '';
+    // Reset hidden toggle buttons
+    ['typeToggleFactureChaimae','typeToggleDevisChaimae','typeToggleBLChaimae'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) btn.dataset.active = 'false';
+    });
     document.getElementById('filterYearChaimae').value = '';
-    document.getElementById('filterMonthChaimae').value = '';
-    document.getElementById('filterClientChaimae').value = '';
+    if (window.MultiSelectFilter) {
+        window.MultiSelectFilter.clear('filterMonthChaimaeHost');
+        window.MultiSelectFilter.clear('filterClientChaimaeHost');
+        window.MultiSelectFilter.clear('filterPaymentStatusChaimaeHost');
+    }
     if (document.getElementById('filterAttachmentsChaimae')) document.getElementById('filterAttachmentsChaimae').value = 'all';
     if (document.getElementById('filterCreationMethodChaimae')) document.getElementById('filterCreationMethodChaimae').value = 'all';
 
     if (document.getElementById('filterArStatusChaimae')) document.getElementById('filterArStatusChaimae').value = 'all';
-    document.getElementById('searchTypeChaimae').value = 'all';
+    if (document.getElementById('filterFeaturedChaimae')) document.getElementById('filterFeaturedChaimae').value = 'all';
+    
+    // Uncheck all search type checkboxes in dropdown
+    const searchTypeChecks = [
+        'searchTypeCheckNumeroChaimae',
+        'searchTypeCheckOrderChaimae',
+        'searchTypeCheckBonLivraisonChaimae',
+        'searchTypeCheckClientChaimae',
+        'searchTypeCheckIceChaimae',
+        'searchTypeCheckProductChaimae',
+        'searchTypeCheckPriceChaimae',
+        'searchTypeCheckTotalHtChaimae',
+        'searchTypeCheckTotalChaimae'
+    ];
+    
+    searchTypeChecks.forEach(id => {
+        const check = document.getElementById(id);
+        if (check) {
+            check.dataset.active = 'false';
+            check.style.background = 'transparent';
+            check.style.borderColor = '#555';
+            check.textContent = '';
+        }
+    });
+    
+    // Reset search type dropdown text
+    const searchTypeText = document.getElementById('searchTypeSelectedTextChaimae');
+    if (searchTypeText) searchTypeText.textContent = 'Tous les champs';
+    
     document.getElementById('searchInputChaimae').value = '';
 
     filteredInvoicesChaimae = allInvoicesChaimae;
@@ -1388,8 +2008,8 @@ window.sortTableChaimae = function (column) {
                 break;
 
             case 'date':
-                valueA = new Date(a.document_date || 0).getTime();
-                valueB = new Date(b.document_date || 0).getTime();
+                valueA = (window.safeParseDate||function(d){return new Date(d)})(a.document_date || 0).getTime();
+                valueB = (window.safeParseDate||function(d){return new Date(d)})(b.document_date || 0).getTime();
                 break;
 
             case 'total_ht':
@@ -1501,7 +2121,7 @@ window.handleSQLiteMigration = async function () {
             user: 'postgres',
             host: 'localhost',
             database: 'facture_db',
-            password: 'Azer190@',
+            password: '123456',
             port: 5432
         };
 
@@ -1536,8 +2156,14 @@ window.handleSQLiteMigration = async function () {
 
 // Mark invoice as seen (validated)
 window.markAsSeenChaimae = async function (id) {
+    const currentUserChaimae = JSON.parse(localStorage.getItem('user') || '{}');
+    const isAdminViewerChaimae = currentUserChaimae.email === 'redouanerrebbahi99@gmail.com';
+    if (!isAdminViewerChaimae) {
+        window.notify.error('Erreur', 'Action réservée à l\'admin', 3000);
+        return;
+    }
     try {
-        const result = await window.electron.dbChaimae.validateInvoice(id, 'validated');
+        const result = await window.electron.dbChaimae.validateInvoice(id, 'validated', currentUserChaimae.email || '');
         if (result.success) {
             window.notify.success('Succès', 'Facture marquée comme lue', 3000);
 
@@ -1568,7 +2194,8 @@ window.viewInvoiceChaimae = async function (id, documentType) {
             return;
         }
 
-        const result = await window.electron.dbChaimae.getInvoiceById(id);
+        const currentUserForView = JSON.parse(localStorage.getItem('user') || '{}');
+        const result = await window.electron.dbChaimae.getInvoiceById(id, currentUserForView.email || '');
 
         if (!result.success || !result.data) {
             window.notify.error('Erreur', 'Document introuvable', 3000);
@@ -1576,27 +2203,114 @@ window.viewInvoiceChaimae = async function (id, documentType) {
         }
 
         const invoice = result.data;
-        const date = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        console.log('🔍 [CLIENT_IF DEBUG CHAIMAE] client_if value:', JSON.stringify(invoice.client_if), 'client_id:', invoice.client_id);
+        const date = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
         const typeLabel = invoice.document_type === 'facture' ? 'Facture' :
             invoice.document_type === 'devis' ? 'Devis' :
                 'Bon de livraison';
         const docNumber = invoice.document_numero || invoice.document_numero_devis || invoice.document_numero_bl || '-';
 
-        // Auto-validate if pending (mark as seen automatically)
-        if (invoice.validation_status === 'pending') {
-            console.log('📝 [AUTO-VALIDATE] Invoice is pending, marking as seen automatically...');
+        // Auto-validate if pending or modified - ONLY for Admin users
+        const currentUserChaimae = JSON.parse(localStorage.getItem('user') || '{}');
+        const isAdminViewerChaimae = currentUserChaimae.email === 'redouanerrebbahi99@gmail.com';
+        
+        if (isAdminViewerChaimae && (invoice.validation_status === 'pending' || invoice.is_modified)) {
+            console.log('📝 [AUTO-VALIDATE] Admin viewing - clearing highlights...');
             try {
-                await window.electron.dbChaimae.validateInvoice(id, 'validated');
-                console.log('✅ [AUTO-VALIDATE] Invoice marked as seen');
-                // Update the invoice object to reflect the change
+                await window.electron.dbChaimae.validateInvoice(id, 'validated', currentUserChaimae.email || '');
+                console.log('✅ [AUTO-VALIDATE] Invoice validated & is_modified reset');
                 invoice.validation_status = 'validated';
-                // Update badges if function exists
+                invoice.is_modified = false;
+                const localInv = allInvoicesChaimae.find(inv => inv.id === id);
+                if (localInv) { localInv.validation_status = 'validated'; localInv.is_modified = false; }
+                const filteredInv = filteredInvoicesChaimae.find(inv => inv.id === id);
+                if (filteredInv) { filteredInv.validation_status = 'validated'; filteredInv.is_modified = false; }
+                displayInvoicesChaimae(filteredInvoicesChaimae);
                 if (typeof updatePendingCounts === 'function') {
                     setTimeout(() => updatePendingCounts(), 500);
                 }
             } catch (error) {
                 console.error('❌ [AUTO-VALIDATE] Error:', error);
             }
+        } else if (!isAdminViewerChaimae) {
+            console.log('ℹ️ [AUTO-VALIDATE] Regular user viewing - keeping validation_status and is_modified unchanged');
+        }
+
+        let paymentsHtml = '';
+        let showPaymentMethod = invoice.payment_method || '';
+        let showPaymentDate = invoice.payment_date ? (window.safeParseDate||function(d){return new Date(d)})(invoice.payment_date).toLocaleDateString('fr-FR') : '';
+        let totalPaid = 0;
+        let remaining = parseFloat(invoice.total_ttc) || 0;
+
+        if (invoice.document_type === 'facture' && (invoice.payment_status === 'partiellement payé' || invoice.payment_status === 'payé')) {
+            try {
+                console.log('💳 [PAYMENT DEBUG CHAIMAE] Fetching payments from dbMulti.getInvoicePayments(' + id + ')...');
+                const paymentsData = await window.electron.dbMulti.getInvoicePayments(id);
+                console.log('💳 [PAYMENT DEBUG CHAIMAE] NEW DATA (payments table response):', JSON.stringify(paymentsData, null, 2));
+                console.log('💳 [PAYMENT DEBUG CHAIMAE] paymentsData.success:', paymentsData?.success);
+                console.log('💳 [PAYMENT DEBUG CHAIMAE] paymentsData.payments:', paymentsData?.payments);
+                console.log('💳 [PAYMENT DEBUG CHAIMAE] paymentsData.payments.length:', paymentsData?.payments?.length);
+                console.log('💳 [PAYMENT DEBUG CHAIMAE] paymentsData.summary:', paymentsData?.summary);
+                
+                let paymentsList = [];
+                if (paymentsData && paymentsData.success && paymentsData.payments && paymentsData.payments.length > 0) {
+                    paymentsList = paymentsData.payments;
+                    totalPaid = paymentsList.reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
+                    const totalDeductions = paymentsList.reduce((sum, p) => sum + parseFloat(p.tva_deduction_amount || 0), 0);
+                    remaining = Math.max(0, (parseFloat(invoice.total_ttc) || 0) - totalPaid - totalDeductions);
+                } else if (invoice.payment_status === 'payé') {
+                    // Fallback to invoice-level payment fields
+                    paymentsList = [{
+                        amount: invoice.total_ttc,
+                        payment_method: invoice.payment_method || 'Non spécifié',
+                        payment_date: invoice.payment_date || invoice.document_date,
+                        notes: 'Paiement complet'
+                    }];
+                    totalPaid = parseFloat(invoice.total_ttc) || 0;
+                    remaining = 0;
+                }
+
+                if (paymentsList.length > 0) {
+                    if (!showPaymentMethod) {
+                        showPaymentMethod = [...new Set(paymentsList.map(p => p.payment_method).filter(Boolean))].join(', ');
+                    }
+                    if (!showPaymentDate) {
+                        const dates = paymentsList.map(p => p.payment_date).filter(Boolean).map(pd => (window.safeParseDate||function(d){return new Date(d)})(pd).toLocaleDateString('fr-FR'));
+                        if (dates.length > 0) showPaymentDate = dates.join(', ');
+                    }
+
+                    const title = invoice.payment_status === 'payé' ? 'Détail des paiements:' : 'Détail des paiements partiels:';
+                    paymentsHtml = `
+                    <div style="margin-top:1rem; border-top:1px solid #3e3e42; padding-top:1rem;">
+                        <h4 style="color:#ccc;font-size:0.95rem;margin:0 0 0.75rem 0;">${title}</h4>
+                        <ul style="list-style:none;padding:0;margin:0;">
+                            ${paymentsList.map(p => `
+                                <li style="background:#2a2a2a;padding:0.75rem;border-radius:6px;margin-bottom:0.5rem;display:flex;justify-content:space-between;align-items:center;">
+                                    <div>
+                                        <div style="color:#fff;font-weight:bold;font-size:1.05rem;">${parseFloat(p.amount).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DH</div>
+                                        <div style="color:#999;font-size:0.8rem;margin-top:0.2rem;">${p.payment_method || 'Non spécifié'}</div>
+                                    </div>
+                                    <div style="text-align:right;">
+                                        <div style="color:#ccc;font-size:0.85rem;">${p.payment_date ? (window.safeParseDate||function(d){return new Date(d)})(p.payment_date).toLocaleDateString('fr-FR') : '-'}</div>
+                                        ${p.tva_deduction ? `<div style="color:#f57f17;font-size:0.75rem;margin-top:0.2rem;">+ RAS TVA: ${parseFloat(p.tva_deduction_amount).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DH</div>` : ''}
+                                    </div>
+                                </li>
+                            `).join('')}
+                        </ul>
+                    </div>
+                    `;
+                }
+            } catch (e) {
+                console.error('Error fetching payments for view:', e);
+            }
+        }
+
+        // Apply fallbacks for display if still empty
+        if (!showPaymentMethod && (invoice.payment_status === 'payé' || invoice.payment_status === 'partiellement payé')) {
+            showPaymentMethod = 'Non spécifié';
+        }
+        if (!showPaymentDate && (invoice.payment_status === 'payé' || invoice.payment_status === 'partiellement payé')) {
+            showPaymentDate = invoice.document_date ? (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR') : '-';
         }
 
         const overlay = document.createElement('div');
@@ -1614,7 +2328,13 @@ window.viewInvoiceChaimae = async function (id, documentType) {
                     </svg>
                     <h2 style="color:#fff;margin:0;font-size:1.3rem;font-weight:600;">Détails du ${typeLabel} #${docNumber}</h2>
                 </div>
-                <div style="display:flex;align-items:center;gap:1rem;">
+                <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+                    ${isSuperUserChaimae ? `
+                    <button id="toggleFeaturedBtn${id}" onclick="toggleFeaturedInModalChaimae(${id}, this)" style="padding:0.6rem 1.2rem;background:${invoice.is_featured ? '#ffa726' : '#666'};color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.9rem;font-weight:600;display:flex;align-items:center;gap:0.5rem;transition:all 0.2s;" onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'" data-featured="${invoice.is_featured ? '1' : '0'}">
+                        <span style="font-size:1.1rem;">${invoice.is_featured ? '⭐' : '☆'}</span>
+                        ${invoice.is_featured ? 'Retirer des importantes' : 'Marquer comme importante'}
+                    </button>
+                    ` : ''}
                     ${invoice.validation_status === 'pending' ? `
                     <button onclick="markAsSeenChaimae(${id})" style="padding:0.6rem 1.2rem;background:#4caf50;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.9rem;font-weight:600;display:flex;align-items:center;gap:0.5rem;transition:all 0.2s;box-shadow: 0 4px 6px rgba(0,0,0,0.2);" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
@@ -1654,8 +2374,48 @@ window.viewInvoiceChaimae = async function (id, documentType) {
                             <span style="color:#999;font-size:0.9rem;">ICE:</span>
                             <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${invoice.client_ice}</div>
                         </div>
+                        <div style="margin-top:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">IF:</span>
+                            <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${invoice.client_if || ''}</div>
+                        </div>
                     </div>
                 </div>
+
+                ${invoice.document_type === 'facture' ? `
+                <!-- Payment Section -->
+                <div style="margin-bottom:2rem;">
+                    <h3 style="color:#fff;font-size:1.1rem;margin:0 0 1rem 0;font-weight:600;">💳 Paiement</h3>
+                    <div style="background:#1e1e1e;padding:1rem;border-radius:8px;">
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Statut:</span>
+                            <div style="margin-top:0.25rem;">
+                                <span style="padding:0.3rem 0.8rem;border-radius:20px;font-size:0.85rem;font-weight:600;${(invoice.payment_status === 'payé') ? 'background:#1b5e20;color:#4caf50;' : (invoice.payment_status === 'partiellement payé') ? 'background:#f57f17;color:#fff59d;' : 'background:#e65100;color:#ff9800;'}">${(invoice.payment_status === 'payé') ? 'Payé' : (invoice.payment_status === 'partiellement payé') ? 'Paiement Partiel' : 'En attente de paiement'}</span>
+                            </div>
+                        </div>
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Montant Payé:</span>
+                            <div style="color:#4caf50;font-weight:bold;font-size:1.1rem;margin-top:0.25rem;">${totalPaid.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DH</div>
+                        </div>
+                        ${remaining > 0 ? `
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Reste à Payer:</span>
+                            <div style="color:#ff9800;font-weight:bold;font-size:1.1rem;margin-top:0.25rem;">${remaining.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DH</div>
+                        </div>
+                        ` : ''}
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Méthode:</span>
+                            <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${showPaymentMethod || '-'}</div>
+                        </div>
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Date de paiement:</span>
+                            <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${showPaymentDate || '-'}</div>
+                        </div>
+                        <div style="margin-top:0.75rem;">
+                            <button onclick="showEditPaymentModalChaimae(${invoice.id}, '${(invoice.payment_status || 'en attente de paiement').replace(/'/g, "\\'")}', '${(invoice.payment_method || '').replace(/'/g, "\\'")}', '${(invoice.document_date || '').replace(/'/g, "\\'")}', '${(invoice.payment_date || '').replace(/'/g, "\\'")}', ${invoice.total_ttc || 0}, ${invoice.montant_tva || 0})" style="padding:0.4rem 1rem;background:#1565c0;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;">Modifier le paiement</button>
+                        </div>
+                    </div>
+                </div>
+                ` : ''}
                 
                 <!-- Document Section -->
                 <div style="margin-bottom:2rem;">
@@ -1712,8 +2472,8 @@ window.viewInvoiceChaimae = async function (id, documentType) {
                                     <tr style="border-bottom:1px solid #3e3e42;">
                                         <td style="padding:0.75rem;color:#fff;max-width:300px;word-wrap:break-word;white-space:normal;overflow-wrap:break-word;">${p.designation}</td>
                                         <td style="padding:0.75rem;text-align:center;color:#fff;white-space:nowrap;">${p.quantite}</td>
-                                        <td style="padding:0.75rem;text-align:right;color:#fff;white-space:nowrap;">${formatNumberChaimae(parseFloat(p.prix_unitaire_ht))} DH</td>
-                                        <td style="padding:0.75rem;text-align:right;color:#fff;font-weight:500;white-space:nowrap;">${formatNumberChaimae(parseFloat(p.total_ht))} DH</td>
+                                        <td style="padding:0.75rem;text-align:right;color:#fff;white-space:nowrap;">${smartFormatListChaimae(parseFloat(p.prix_unitaire_ht))} DH</td>
+                                        <td style="padding:0.75rem;text-align:right;color:#fff;font-weight:500;white-space:nowrap;">${smartFormatListChaimae(parseFloat(p.total_ht))} DH</td>
                                     </tr>
                                 `).join('')}
                             </tbody>
@@ -1742,11 +2502,26 @@ window.viewInvoiceChaimae = async function (id, documentType) {
                 
                 <!-- Notes Section -->
                 <div style="margin-bottom:2rem;" id="notesSection${id}">
-                    <h3 style="color:#fff;font-size:1.1rem;margin:0 0 1rem 0;font-weight:600;">📝 Notes</h3>
+                    <h3 style="color:#fff;font-size:1.1rem;margin:0 0 1rem 0;font-weight:600;">📝 Notes (PDF)</h3>
                     <div style="background:#1e1e1e;padding:1rem;border-radius:8px;">
                         <div style="color:#999;font-size:0.9rem;font-style:italic;">Chargement...</div>
                     </div>
                 </div>
+
+                <!-- Private Notes Section (Admin Only) -->
+                ${isSuperUserChaimae ? `
+                <div style="margin-bottom:2rem;">
+                    <h3 style="color:#ff9800;font-size:1.1rem;margin:0 0 1rem 0;font-weight:600;display:flex;align-items:center;gap:0.5rem;">
+                        🔒 Notes privées (usage interne uniquement)
+                    </h3>
+                    <div style="background:#1e1e1e;padding:1rem;border-radius:8px;border:2px solid #ff9800;">
+                        <div style="color:#fff;font-size:0.9rem;white-space:pre-wrap;">${invoice.private_notes || 'Aucune note privée'}</div>
+                    </div>
+                    <small style="color:#ff9800;font-size:0.85rem;display:block;margin-top:0.5rem;">
+                        ⚠️ Ces notes sont privées et ne sont JAMAIS affichées dans le PDF généré.
+                    </small>
+                </div>
+                ` : ''}
                 
                 <!-- Attachments Section -->
                 <div style="margin-bottom:2rem;" id="attachmentsSectionChaimae${id}">
@@ -1798,9 +2573,27 @@ window.viewInvoiceChaimae = async function (id, documentType) {
         overlay.appendChild(modal);
         document.body.appendChild(overlay);
 
-        document.getElementById('closeViewModal').onclick = () => overlay.remove();
+        // Helper: update local data and re-render after viewing invoice
+        const _refreshAfterViewChaimae = () => {
+            const localInv = allInvoicesChaimae.find(inv => inv.id === id);
+            if (localInv) {
+                localInv.validation_status = 'validated';
+                localInv.is_modified = false;
+            }
+            const filteredInv = filteredInvoicesChaimae.find(inv => inv.id === id);
+            if (filteredInv) {
+                filteredInv.validation_status = 'validated';
+                filteredInv.is_modified = false;
+            }
+            displayInvoicesChaimae(filteredInvoicesChaimae);
+            if (typeof updatePendingCounts === 'function') {
+                setTimeout(() => updatePendingCounts(), 300);
+            }
+        };
+
+        document.getElementById('closeViewModal').onclick = () => { overlay.remove(); _refreshAfterViewChaimae(); };
         overlay.onclick = (e) => {
-            if (e.target === overlay) overlay.remove();
+            if (e.target === overlay) { overlay.remove(); _refreshAfterViewChaimae(); }
         };
 
         // Load notes asynchronously
@@ -1841,7 +2634,7 @@ window.viewInvoiceChaimae = async function (id, documentType) {
                 let auditHTML = '<div style="max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem;">';
 
                 // 1. ADD CREATION INFO (from invoice object)
-                const createdDate = new Date(invoice.created_at).toLocaleDateString('fr-FR', {
+                const createdDate = (window.safeParseDate||function(d){return new Date(d)})(invoice.created_at).toLocaleDateString('fr-FR', {
                     day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
                 });
                 auditHTML += `
@@ -1875,7 +2668,7 @@ window.viewInvoiceChaimae = async function (id, documentType) {
                 // 3. ADD MODIFICATION LOGS
                 if (auditResult.success && auditResult.data && auditResult.data.length > 0) {
                     auditResult.data.forEach(log => {
-                        const logDate = new Date(log.created_at).toLocaleDateString('fr-FR', {
+                        const logDate = (window.safeParseDate||function(d){return new Date(d)})(log.created_at).toLocaleDateString('fr-FR', {
                             day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
                         });
                         auditHTML += `
@@ -1911,8 +2704,22 @@ window.viewInvoiceChaimae = async function (id, documentType) {
 }
 
 // Edit invoice
-window.editInvoiceChaimae = function (id) {
+window.editInvoiceChaimae = async function (id) {
     console.log('✏️ [EDIT] Opening edit page for invoice ID:', id);
+    // Clear highlights immediately (validate + reset is_modified)
+    try {
+        const currentUserChaimae = JSON.parse(localStorage.getItem('user') || '{}');
+        const isAdminViewerChaimae = currentUserChaimae.email === 'redouanerrebbahi99@gmail.com';
+        if (isAdminViewerChaimae) {
+            await window.electron.dbChaimae.validateInvoice(id, 'validated', currentUserChaimae.email || '');
+            const localInv = allInvoicesChaimae.find(inv => inv.id === id);
+            if (localInv) { localInv.validation_status = 'validated'; localInv.is_modified = false; }
+            const filteredInv = filteredInvoicesChaimae.find(inv => inv.id === id);
+            if (filteredInv) { filteredInv.validation_status = 'validated'; filteredInv.is_modified = false; }
+            displayInvoicesChaimae(filteredInvoicesChaimae);
+            if (typeof updatePendingCounts === 'function') setTimeout(() => updatePendingCounts(), 300);
+        }
+    } catch (e) { console.error('❌ [EDIT CHAIMAE] Error clearing highlights:', e); }
     localStorage.setItem('editInvoiceIdChaimae', id);
     router.navigate('/edit-invoice-chaimae');
 }
@@ -2004,7 +2811,7 @@ window.addEditProductRowChaimae = function () {
     row.innerHTML = `
         <textarea placeholder="Désignation" rows="2" onkeydown="handleArrowNavigationEditChaimae(event, 0)"></textarea>
         <input type="text" placeholder="Quantité" onchange="recalculateEditTotalsChaimae()" onkeydown="handleArrowNavigationEditChaimae(event, 1)">
-        <input type="number" step="0.01" placeholder="Prix HT" value="0" onchange="recalculateEditTotalsChaimae()" onkeydown="handleArrowNavigationEditChaimae(event, 2)">
+        <input type="number" step="any" placeholder="Prix HT" value="0" onchange="recalculateEditTotalsChaimae()" onkeydown="handleArrowNavigationEditChaimae(event, 2)">
         <button type="button" onclick="this.closest('.edit-product-row').remove(); recalculateEditTotalsChaimae()">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
@@ -2406,7 +3213,8 @@ async function handleEditSubmitChaimae(e, invoiceId, documentType) {
         const updateData = {
             client: {
                 nom: document.getElementById('editClientNomChaimae').value,
-                ICE: document.getElementById('editClientICEChaimae').value
+                ICE: document.getElementById('editClientICEChaimae').value,
+                IF: document.getElementById('editClientIFChaimae')?.value || ''
             },
             document: {
                 date: document.getElementById('editDateChaimae').value,
@@ -2613,7 +3421,8 @@ async function handleEditSubmitChaimae(e, invoiceId, documentType) {
                             }
                         }
 
-                        const tvaRate = globalInvoice.tva_rate || 20;
+                        const tvaRateValue = parseFloat(globalInvoice.tva_rate);
+                        const tvaRate = isNaN(tvaRateValue) ? 20 : tvaRateValue;
                         const montantTVA = totalHT * (tvaRate / 100);
 
                         // Update global invoice
@@ -3304,7 +4113,7 @@ window.convertInvoiceTypeChaimae = async function (invoiceId, currentType) {
                 },
                 document: {
                     type: newType,
-                    date: newDate || new Date().toISOString().split('T')[0],
+                    date: newDate || (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]),
                     numero: newType === 'facture' || newType === 'bon_livraison' ? newNumero : null,
                     numero_devis: newType === 'devis' ? newNumero : null,
                     numero_Order: newType === 'facture' ? newNumeroOrder : null,
@@ -3314,7 +4123,7 @@ window.convertInvoiceTypeChaimae = async function (invoiceId, currentType) {
                     created_by_user_name: user?.name || null,
                     created_by_user_email: user?.email || null,
                     delivered_by: newDeliveredBy || null,
-                    ar_status: 'sans_accuse'
+                    ar_status: ''
                 },
                 products: invoice.products || [],
                 totals: {
@@ -3377,8 +4186,8 @@ async function loadChaimaeSignature() {
             const img = new Image();
             img.onload = () => {
                 const canvas = document.createElement('canvas');
-                canvas.width = img.width;
-                canvas.height = img.height;
+                canvas.width = img.naturalWidth;
+                canvas.height = img.naturalHeight;
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0);
                 resolve(canvas.toDataURL('image/png'));
@@ -3560,7 +4369,7 @@ async function showChaimaePDFCustomizationModal(invoice) {
 }
 
 
-window.downloadInvoicePDFChaimae = async function (invoiceId) {
+window.downloadInvoicePDFChaimae = async function (invoiceId, returnBlob = false, options = {}) {
     try {
         console.log('📥 Generating PDF for invoice:', invoiceId);
 
@@ -3573,26 +4382,44 @@ window.downloadInvoicePDFChaimae = async function (invoiceId) {
 
         const invoice = result.data;
 
-        // Show consolidated customization modal
-        const customParams = await showChaimaePDFCustomizationModal(invoice);
-        if (!customParams) {
-            console.log('❌ User cancelled PDF generation');
-            return;
+        // Normalize: PostgreSQL returns lowercase 'document_numero_order', frontend expects 'document_numero_Order'
+        if (!invoice.document_numero_Order && invoice.document_numero_order) {
+            invoice.document_numero_Order = invoice.document_numero_order;
         }
 
-        console.log('⚙️ PDF Custom Parameters:', customParams);
+        const skipModals = options.skipModals || false;
+        let includeSignature, includeZeroProducts, notesFontSize;
 
-        // Apply parameters
-        if (invoice.document_type === 'facture') {
-            if (!customParams.includeOrder) invoice.document_numero_Order = null;
-            if (!customParams.includeBL) invoice.document_bon_de_livraison = null;
-        } else if (invoice.document_type === 'bl' || invoice.document_type === 'bon_livraison') {
-            if (!customParams.includeBC) invoice.document_numero_commande = null;
+        if (skipModals) {
+            // Bulk download: apply options directly without modals
+            if (!options.includeOrder) invoice.document_numero_Order = null;
+            if (!options.includeBL) invoice.document_bon_de_livraison = null;
+            if (!options.includeBC) invoice.document_numero_commande = null;
+            includeSignature = options.includeSignature || false;
+            includeZeroProducts = options.includeZeroProducts || false;
+            notesFontSize = options.selectedFontSize || 'medium';
+        } else {
+            // Show consolidated customization modal
+            const customParams = await showChaimaePDFCustomizationModal(invoice);
+            if (!customParams) {
+                console.log('❌ User cancelled PDF generation');
+                return;
+            }
+
+            console.log('⚙️ PDF Custom Parameters:', customParams);
+
+            // Apply parameters
+            if (invoice.document_type === 'facture') {
+                if (!customParams.includeOrder) invoice.document_numero_Order = null;
+                if (!customParams.includeBL) invoice.document_bon_de_livraison = null;
+            } else if (invoice.document_type === 'bl' || invoice.document_type === 'bon_livraison') {
+                if (!customParams.includeBC) invoice.document_numero_commande = null;
+            }
+
+            includeSignature = customParams.includeSignature;
+            includeZeroProducts = customParams.includeZero;
+            notesFontSize = customParams.notesFontSize;
         }
-
-        const includeSignature = customParams.includeSignature;
-        const includeZeroProducts = customParams.includeZero;
-        const notesFontSize = customParams.notesFontSize;
 
         console.log('📄 Continuing with PDF generation...');
 
@@ -3611,12 +4438,15 @@ window.downloadInvoicePDFChaimae = async function (invoiceId) {
         // Load signature image
         const signatureImgChaimae = await loadChaimaeSignature();
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('CHAIMAE');
+
         // Colors
         const blueColor = [33, 97, 140]; // #21618C
         const greenColor = [76, 175, 80]; // #4caf50
         const orangeColor = [255, 152, 0]; // #FF9800
 
-        const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         // Determine document type
         const docType = invoice.document_type === 'facture' ? 'FACTURE' :
@@ -3642,14 +4472,14 @@ window.downloadInvoicePDFChaimae = async function (invoiceId) {
             doc.setFontSize(18);
             doc.setTextColor(...blueColor);
             doc.setFont(undefined, 'bold');
-            doc.text('CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
+            doc.text(pdfText.company_name || 'CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
 
             doc.setFontSize(10);
             doc.setFont(undefined, 'normal');
             doc.setTextColor(0, 0, 0);
-            doc.text('Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
-            doc.text('RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
-            doc.text('ICE : 001544861000014', 105, 37, { align: 'center' });
+            doc.text(pdfText.header_line1 || 'Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
+            doc.text(pdfText.header_line2 || 'RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
+            doc.text(pdfText.header_line3 || 'ICE : 001544861000014', 105, 37, { align: 'center' });
 
             // Client Info
             doc.setFontSize(11);
@@ -3669,12 +4499,6 @@ window.downloadInvoicePDFChaimae = async function (invoiceId) {
             // Date
             doc.setTextColor(0, 0, 0);
             doc.text(`Date: ${dateStr}`, 150, 55);
-
-            // 👤 Added Fields: Créé par / Livrais par (Stacked)
-            doc.setFontSize(9);
-            doc.setFont(undefined, 'normal');
-            doc.text(`Créé par: ${invoice.created_by || '-'}`, 195, 61, { align: 'right' });
-            doc.text(`Livrais par: ${invoice.delivered_by || '-'}`, 195, 66, { align: 'right' });
 
             // Document Number
             doc.setFontSize(14);
@@ -3730,16 +4554,16 @@ window.downloadInvoicePDFChaimae = async function (invoiceId) {
             // Add signature image above footer (right side)
             // Add signature image above footer (right side) - ONLY FOR DEVIS AND IF USER APPROVED
             if (signatureImgChaimae && invoice.document_type === 'devis' && includeSignature) {
-                doc.addImage(signatureImgChaimae, 'PNG', 140, 255, 60, 30);
+                doc.addImage(signatureImgChaimae, 'PNG', 140, 235, 60, 60);
             }
 
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(7);
             doc.setFont(undefined, 'normal');
-            doc.text('RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANQ', 15, 275);
-            doc.text('Email: errbahiabderrahim@gmail.com', 15, 279);
-            doc.text('ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
-            doc.text('Tel: +212 661 307 323', 15, 287);
+            doc.text(pdfText.footer_line1 || 'RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANK', 105, 275, { align: 'center' });
+            doc.text(pdfText.footer_line2 || 'Email: errbahiabderrahim@gmail.com', 105, 279, { align: 'center' });
+            doc.text(pdfText.footer_line3 || 'ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 105, 283, { align: 'center' });
+            doc.text(pdfText.footer_line4 || 'Tel: +212 661 307 323', 105, 287, { align: 'center' });
 
             // Page numbering
             if (pageNum && totalPages) {
@@ -3952,7 +4776,13 @@ window.downloadInvoicePDFChaimae = async function (invoiceId) {
         // Only show amount in words for Facture and Devis, not for Bon de livraison
         if (invoice.document_type !== 'bon_livraison') {
             const docTypeText = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
-            doc.text(`La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`, 15, currentY, { maxWidth: 180 });
+            const amountText = `La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`;
+            const amountLines = doc.splitTextToSize(amountText, 180);
+            
+            amountLines.forEach(line => {
+                doc.text(line, 15, currentY);
+                currentY += 4.5;
+            });
         }
 
         // Add notes if any
@@ -3967,7 +4797,7 @@ window.downloadInvoicePDFChaimae = async function (invoiceId) {
             };
             const selectedFont = fontSizeMap[notesFontSize] || fontSizeMap['medium'];
 
-            currentY += 15;
+            currentY += 10;
             doc.setFontSize(8);
             doc.setFont(undefined, 'bold');
             doc.setTextColor(96, 125, 139);
@@ -4023,13 +4853,20 @@ window.downloadInvoicePDFChaimae = async function (invoiceId) {
         const selectedCompany = JSON.parse(localStorage.getItem('selectedCompany') || '{}');
         const companyName = selectedCompany.name ? selectedCompany.name.replace(' Company', '') : 'Unknown';
         const filename = `${docType}_${docNumero}_${invoice.client_nom}_${companyName}.pdf`;
-        doc.save(filename);
-
-        window.notify.success('Succès', 'PDF téléchargé avec succès', 3000);
+        // Return blob for bulk download OR save PDF for single download
+        if (returnBlob) {
+            return doc.output('blob');
+        } else {
+            doc.save(filename);
+            window.notify.success('Succès', 'PDF téléchargé avec succès', 3000);
+        }
 
     } catch (error) {
         console.error('❌ Error generating PDF:', error);
-        window.notify.error('Erreur', 'Impossible de générer le PDF: ' + error.message, 4000);
+        if (!returnBlob) {
+            window.notify.error('Erreur', 'Impossible de générer le PDF: ' + error.message, 4000);
+        }
+        return null;
     }
 }
 
@@ -4124,16 +4961,18 @@ window.downloadBonDeTravauxPDFChaimae = async function (invoiceId) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('CHAIMAE');
+
         // Colors
         const blueColor = [33, 97, 140];
         const greenColor = [76, 175, 80];
-        const purpleColor = [156, 39, 176]; // For "Bon de travaux"
+        const orangeColor = [255, 152, 0];
 
-        const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
-        // Function to add header
+        // Function to add header to any page
         const addHeader = (isFirstPage = true) => {
-            // Add Logo
             try {
                 const logoImg = document.querySelector('img[src*="chaimae.png"]') ||
                     document.querySelector('img[data-asset="chaimae"]') ||
@@ -4149,14 +4988,14 @@ window.downloadBonDeTravauxPDFChaimae = async function (invoiceId) {
             doc.setFontSize(18);
             doc.setTextColor(...blueColor);
             doc.setFont(undefined, 'bold');
-            doc.text('CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
+            doc.text(pdfText.company_name || 'CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
 
             doc.setFontSize(10);
             doc.setFont(undefined, 'normal');
             doc.setTextColor(0, 0, 0);
-            doc.text('Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
-            doc.text('RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
-            doc.text('ICE : 001544861000014', 105, 37, { align: 'center' });
+            doc.text(pdfText.header_line1 || 'Patente N\u00b0 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
+            doc.text(pdfText.header_line2 || 'RC N\u00b0 : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
+            doc.text(pdfText.header_line3 || 'ICE : 001544861000014', 105, 37, { align: 'center' });
 
             // Client Info
             doc.setFontSize(11);
@@ -4190,10 +5029,10 @@ window.downloadBonDeTravauxPDFChaimae = async function (invoiceId) {
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(7);
             doc.setFont(undefined, 'normal');
-            doc.text('RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANQ', 15, 275);
-            doc.text('Email: errbahiabderrahim@gmail.com', 15, 279);
-            doc.text('ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
-            doc.text('Tel: +212 661 307 323', 15, 287);
+            doc.text(pdfText.footer_line1 || 'RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANK', 15, 275);
+            doc.text(pdfText.footer_line2 || 'Email: errbahiabderrahim@gmail.com', 15, 279);
+            doc.text(pdfText.footer_line3 || 'ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
+            doc.text(pdfText.footer_line4 || 'Tel: +212 661 307 323', 15, 287);
 
             // Page numbering
             if (pageNum && totalPages) {
@@ -4344,20 +5183,32 @@ window.downloadBonDeTravauxPDFChaimae = async function (invoiceId) {
         doc.text('Total HT', 113, currentY + 5);
         doc.text(`${formatNumberForPDF(invoice.total_ht)} DH`, 192, currentY + 5, { align: 'right' });
 
-        currentY += 7;
-        doc.setFillColor(245, 245, 245);
-        doc.rect(110, currentY, 85, 7, 'F');
-        doc.setTextColor(0, 0, 0);
-        doc.text(`TVA ${invoice.tva_rate}%`, 113, currentY + 5);
-        doc.text(`${formatNumberForPDF(invoice.montant_tva)} DH`, 192, currentY + 5, { align: 'right' });
+        // Only show TVA row if tva_rate > 0
+        if (parseFloat(invoice.tva_rate) > 0) {
+            currentY += 7;
+            doc.setFillColor(245, 245, 245);
+            doc.rect(110, currentY, 85, 7, 'F');
+            doc.setTextColor(0, 0, 0);
+            doc.text(`TVA ${invoice.tva_rate}%`, 113, currentY + 5);
+            doc.text(`${formatNumberForPDF(invoice.montant_tva)} DH`, 192, currentY + 5, { align: 'right' });
 
-        currentY += 7;
-        doc.setFillColor(...greenColor);
-        doc.rect(110, currentY, 85, 7, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFont(undefined, 'bold');
-        doc.text('Total TTC', 113, currentY + 5);
-        doc.text(`${formatNumberForPDF(invoice.total_ttc)} DH`, 192, currentY + 5, { align: 'right' });
+            currentY += 7;
+            doc.setFillColor(...greenColor);
+            doc.rect(110, currentY, 85, 7, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFont(undefined, 'bold');
+            doc.text('Total TTC', 113, currentY + 5);
+            doc.text(`${formatNumberForPDF(invoice.total_ttc)} DH`, 192, currentY + 5, { align: 'right' });
+        } else {
+            // If TVA is 0%, show only TOTAL (which equals HT)
+            currentY += 7;
+            doc.setFillColor(...greenColor);
+            doc.rect(110, currentY, 85, 7, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFont(undefined, 'bold');
+            doc.text('TOTAL', 113, currentY + 5);
+            doc.text(`${formatNumberForPDF(invoice.total_ht)} DH`, 192, currentY + 5, { align: 'right' });
+        }
 
         // Add page numbering to all pages
         pages.push(pageCount);
@@ -4474,19 +5325,42 @@ function numberToFrenchWordsChaimae(number) {
     return result.charAt(0).toUpperCase() + result.slice(1);
 }
 
-// Generate single PDF as Blob (for ZIP)
+// Generate single PDF as Blob (for ZIP) - using the same logic as downloadInvoicePDFChaimae
 async function generateSinglePDFBlobChaimae(invoice, organizationType, folderName, includeOrder = true, includeBL = true, includeBC = true) {
-    // For bulk PDF, always hide zero values (no prompt)
-    const showZeroValues = false;
+    // Use the exact same PDF generation logic as downloadInvoicePDFChaimae
+    // Create a temporary invoice object with settings
+    const tempInvoice = { ...invoice };
+    
+    // Apply includeOrder setting
+    if (invoice.document_type === 'facture' && !includeOrder) {
+        tempInvoice.document_numero_Order = null;
+    }
+    if (!includeBL) {
+        tempInvoice.document_bon_de_livraison = null;
+    }
+    if (!includeBC) {
+        tempInvoice.document_numero_commande = null;
+    }
+
+    // For bulk download, use default settings
+    const includeSignature = invoice.document_type === 'devis'; // Include signature for devis
+    const includeZeroProducts = false; // Don't include zero products in bulk
+    const notesFontSize = 'medium'; // Default font size
+
+    // Load signature
+    const signatureImgChaimae = await loadChaimaeSignature();
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
+
+    // Load editable PDF text
+    const pdfText = await window.loadCompanyPdfText('CHAIMAE');
 
     // Colors
     const blueColor = [33, 97, 140];
     const greenColor = [76, 175, 80];
     const orangeColor = [255, 152, 0];
-    const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+    const dateStr = (window.safeParseDate||function(d){return new Date(d)})(tempInvoice.document_date).toLocaleDateString('fr-FR');
 
     const docType = invoice.document_type === 'facture' ? 'FACTURE' :
         invoice.document_type === 'devis' ? 'DEVIS' :
@@ -4506,14 +5380,14 @@ async function generateSinglePDFBlobChaimae(invoice, organizationType, folderNam
         doc.setFontSize(18);
         doc.setTextColor(...blueColor);
         doc.setFont(undefined, 'bold');
-        doc.text('CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
+        doc.text(pdfText.company_name || 'CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
 
         doc.setFontSize(10);
         doc.setFont(undefined, 'normal');
         doc.setTextColor(0, 0, 0);
-        doc.text('Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
-        doc.text('RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
-        doc.text('ICE : 001544861000014', 105, 37, { align: 'center' });
+        doc.text(pdfText.header_line1 || 'Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
+        doc.text(pdfText.header_line2 || 'RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
+        doc.text(pdfText.header_line3 || 'ICE : 001544861000014', 105, 37, { align: 'center' });
 
         doc.setFontSize(11);
         doc.setFont(undefined, 'bold');
@@ -4579,13 +5453,18 @@ async function generateSinglePDFBlobChaimae(invoice, organizationType, folderNam
     };
 
     const addFooter = (pageNum, totalPages) => {
+        // Add signature image above footer (right side) - ONLY FOR DEVIS AND IF USER APPROVED
+        if (signatureImgChaimae && tempInvoice.document_type === 'devis' && includeSignature) {
+            doc.addImage(signatureImgChaimae, 'PNG', 140, 235, 60, 60);
+        }
+
         doc.setTextColor(0, 0, 0);
         doc.setFontSize(7);
         doc.setFont(undefined, 'normal');
-        doc.text('RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANQ', 15, 275);
-        doc.text('Email: errbahiabderrahim@gmail.com', 15, 279);
-        doc.text('ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
-        doc.text('Tel: +212 661 307 323', 15, 287);
+        doc.text(pdfText.footer_line1 || 'RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANK', 105, 275, { align: 'center' });
+        doc.text(pdfText.footer_line2 || 'Email: errbahiabderrahim@gmail.com', 105, 279, { align: 'center' });
+        doc.text(pdfText.footer_line3 || 'ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 105, 283, { align: 'center' });
+        doc.text(pdfText.footer_line4 || 'Tel: +212 661 307 323', 105, 287, { align: 'center' });
 
         // Page numbering
         if (pageNum && totalPages) {
@@ -4779,7 +5658,13 @@ async function generateSinglePDFBlobChaimae(invoice, organizationType, folderNam
     // Only show amount in words for Facture and Devis, not for Bon de livraison
     if (invoice.document_type !== 'bon_livraison') {
         const docTypeText = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
-        doc.text(`La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`, 15, currentY, { maxWidth: 180 });
+        const amountText = `La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`;
+        const amountLines = doc.splitTextToSize(amountText, 180);
+        
+        amountLines.forEach(line => {
+            doc.text(line, 15, currentY);
+            currentY += 4.5;
+        });
     }
 
     // Add notes if invoice has an id
@@ -4894,7 +5779,8 @@ async function viewGlobalInvoiceChaimae(id) {
                 });
             }
 
-            const tvaRate = invoice.tva_rate || 20;
+            const tvaRateValue = parseFloat(invoice.tva_rate);
+            const tvaRate = isNaN(tvaRateValue) ? 20 : tvaRateValue;
             const calculatedMontantTVA = calculatedTotalHT * (tvaRate / 100);
 
             // Use calculated values instead of stored values
@@ -4920,13 +5806,24 @@ async function viewGlobalInvoiceChaimae(id) {
                             <h3>👤 Client</h3>
                             <p><strong>Nom:</strong> ${invoice.client_nom}</p>
                             <p><strong>ICE:</strong> ${invoice.client_ice}</p>
+                            <p><strong>IF:</strong> ${invoice.client_if || ''}</p>
                         </div>
+
+                        ${invoice.document_type === 'facture' ? `
+                        <div class="details-section">
+                            <h3>💳 Paiement</h3>
+                            <p><strong>Statut:</strong> <span style="padding:0.2rem 0.6rem;border-radius:12px;font-size:0.85rem;font-weight:600;${(invoice.payment_status === 'payé') ? 'background:#1b5e20;color:#4caf50;' : (invoice.payment_status === 'partiellement payé') ? 'background:#f57f17;color:#fff59d;' : 'background:#e65100;color:#ff9800;'}">${(invoice.payment_status === 'payé') ? 'Payé' : (invoice.payment_status === 'partiellement payé') ? 'Paiement Partiel' : 'En attente de paiement'}</span></p>
+                            ${invoice.payment_status === 'payé' && invoice.payment_method ? `<p><strong>Méthode:</strong> ${invoice.payment_method}</p>` : ''}
+                            ${invoice.payment_status === 'payé' && invoice.payment_date ? `<p><strong>Date de paiement:</strong> ${(window.safeParseDate||function(d){return new Date(d)})(invoice.payment_date).toLocaleDateString('fr-FR')}</p>` : ''}
+                            <button onclick="showEditPaymentModalChaimae(${invoice.id}, '${(invoice.payment_status || 'en attente de paiement').replace(/'/g, "\\'")}', '${(invoice.payment_method || '').replace(/'/g, "\\'")}', '${(invoice.document_date || '').replace(/'/g, "\\'")}', '${(invoice.payment_date || '').replace(/'/g, "\\'")}', ${invoice.total_ttc || 0}, ${invoice.montant_tva || 0})" style="padding:0.4rem 1rem;background:#1565c0;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;margin-top:0.5rem;">Modifier le paiement</button>
+                        </div>
+                        ` : ''}
                         
                         <div class="details-section">
                             <h3>📄 Document</h3>
                             <p><strong>Type:</strong> Facture Globale</p>
                             <p><strong>N°:</strong> ${invoice.document_numero}</p>
-                            <p><strong>Date:</strong> ${new Date(invoice.document_date).toLocaleDateString('fr-FR')}</p>
+                            <p><strong>Date:</strong> ${(window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR')}</p>
                         </div>
                         
                         <div class="details-section">
@@ -4945,7 +5842,7 @@ async function viewGlobalInvoiceChaimae(id) {
                                         <tr>
                                             <td>${bon.document_numero_bl || bon.document_numero || '-'}</td>
                                             <td>${bon.document_numero_commande || '-'}</td>
-                                            <td>${new Date(bon.document_date).toLocaleDateString('fr-FR')}</td>
+                                            <td>${(window.safeParseDate||function(d){return new Date(d)})(bon.document_date).toLocaleDateString('fr-FR')}</td>
                                             <td>${formatNumberChaimae(bon.total_ht || 0)} DH</td>
                                         </tr>
                                     `).join('') : '<tr><td colspan="4">Aucun bon de livraison</td></tr>'}
@@ -5299,40 +6196,71 @@ window.selectOrganizationChaimae = function (element, value) {
     element.querySelector('input').checked = true;
 };
 
-// Show Order/BL/BC selection modal before download for Chaimae
+// Show unified options modal before bulk download for Chaimae - ALL options in ONE modal
 window.showOrderBLBCSelectionModalBeforeDownloadChaimae = function (selectedIds, organizationType) {
     const selectionOverlay = document.createElement('div');
     selectionOverlay.className = 'custom-modal-overlay';
     selectionOverlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.95);z-index:10000;display:flex;align-items:center;justify-content:center;';
 
     selectionOverlay.innerHTML = `
-        <div class="custom-modal">
+        <div class="custom-modal" style="max-width:500px;">
             <div class="custom-modal-header">
-                <span class="custom-modal-icon info">📋</span>
-                <h3 class="custom-modal-title">Options d'affichage PDF</h3>
+                <span class="custom-modal-icon info">⚙️</span>
+                <h3 class="custom-modal-title">Paramètres de téléchargement</h3>
+                <p style="color:#999;font-size:0.85rem;margin-top:0.5rem;">${selectedIds.length} facture(s) sélectionnée(s)</p>
             </div>
-            <div class="custom-modal-body">
-                <p style="margin-bottom:1.25rem;color:#e0e0e0;font-size:0.95rem;">Choisissez les informations à afficher dans les PDFs:</p>
-                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #2196F3;border-radius:10px;margin-bottom:1rem;transition:all 0.2s ease;">
+            <div class="custom-modal-body" style="max-height:60vh;overflow-y:auto;">
+                <p style="margin-bottom:1.25rem;color:#e0e0e0;font-size:0.95rem;font-weight:600;">Ces paramètres seront appliqués à TOUS les PDFs:</p>
+                
+                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;transition:all 0.2s ease;margin-bottom:0.75rem;">
                     <input type="checkbox" id="includeOrderCheckboxDownloadChaimae" checked style="width:20px;height:20px;margin-right:1rem;cursor:pointer;accent-color:#2196F3;">
-                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">
-                        Afficher les N° Order dans les PDFs
-                    </span>
+                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">📋 Afficher les N° Order</span>
                 </label>
-                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #4caf50;border-radius:10px;margin-bottom:1rem;transition:all 0.2s ease;">
+
+                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;transition:all 0.2s ease;margin-bottom:0.75rem;">
                     <input type="checkbox" id="includeBLCheckboxDownloadChaimae" checked style="width:20px;height:20px;margin-right:1rem;cursor:pointer;accent-color:#4caf50;">
-                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">
-                        Afficher les Bon de livraison dans les PDFs
-                    </span>
+                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">📦 Afficher les Bon de livraison</span>
                 </label>
-                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #ff9800;border-radius:10px;transition:all 0.2s ease;">
+
+                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;transition:all 0.2s ease;margin-bottom:0.75rem;">
                     <input type="checkbox" id="includeBCCheckboxDownloadChaimae" checked style="width:20px;height:20px;margin-right:1rem;cursor:pointer;accent-color:#ff9800;">
-                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">
-                        Afficher les N° Order dans les PDFs
-                    </span>
+                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">📝 Afficher les N° Commande</span>
                 </label>
+
+                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;transition:all 0.2s ease;margin-bottom:0.75rem;">
+                    <input type="checkbox" id="includeSignatureCheckboxDownloadChaimae" checked style="width:20px;height:20px;margin-right:1rem;cursor:pointer;accent-color:#2196F3;">
+                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">✍️ Inclure la signature (pour DEVIS)</span>
+                </label>
+
+                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;transition:all 0.2s ease;margin-bottom:0.75rem;">
+                    <input type="checkbox" id="includeZeroProductsCheckboxDownloadChaimae" style="width:20px;height:20px;margin-right:1rem;cursor:pointer;accent-color:#2196F3;">
+                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">0️⃣ Afficher les produits avec quantité/prix = 0</span>
+                </label>
+
+                <div style="padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;margin-bottom:0.75rem;">
+                    <label style="display:block;margin-bottom:0.8rem;color:#e0e0e0;font-weight:600;font-size:0.95rem;">🔤 Taille de police des Notes:</label>
+                    <div style="display:flex;gap:0.5rem;background:#2d2d30;padding:0.5rem;border-radius:8px;">
+                        <label style="flex:1;display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:0.5rem;border-radius:6px;transition:all 0.2s;">
+                            <input type="radio" name="fontSizeBulkDownloadChaimae" value="small" style="margin-bottom:0.4rem;cursor:pointer;">
+                            <span style="font-size:0.75rem;color:#999;">Petit</span>
+                        </label>
+                        <label style="flex:1;display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:0.5rem;border-radius:6px;transition:all 0.2s;background:#3e3e42;">
+                            <input type="radio" name="fontSizeBulkDownloadChaimae" value="medium" checked style="margin-bottom:0.4rem;cursor:pointer;">
+                            <span style="font-size:0.85rem;color:#fff;">Moyen</span>
+                        </label>
+                        <label style="flex:1;display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:0.5rem;border-radius:6px;transition:all 0.2s;">
+                            <input type="radio" name="fontSizeBulkDownloadChaimae" value="large" style="margin-bottom:0.4rem;cursor:pointer;">
+                            <span style="font-size:0.95rem;color:#999;">Grand</span>
+                        </label>
+                        <label style="flex:1;display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:0.5rem;border-radius:6px;transition:all 0.2s;">
+                            <input type="radio" name="fontSizeBulkDownloadChaimae" value="xlarge" style="margin-bottom:0.4rem;cursor:pointer;">
+                            <span style="font-size:1.05rem;color:#999;">Très G.</span>
+                        </label>
+                    </div>
+                </div>
             </div>
             <div class="custom-modal-footer">
+                <button class="custom-modal-btn secondary" id="cancelBtnDownloadChaimae" style="padding:0.75rem 2rem;font-size:1rem;">Annuler</button>
                 <button class="custom-modal-btn primary" id="continueBtnDownloadChaimae" style="padding:0.75rem 2rem;font-size:1rem;">Télécharger</button>
             </div>
         </div>
@@ -5340,34 +6268,41 @@ window.showOrderBLBCSelectionModalBeforeDownloadChaimae = function (selectedIds,
 
     document.body.appendChild(selectionOverlay);
 
-    const orderCheckbox = selectionOverlay.querySelector('#includeOrderCheckboxDownloadChaimae');
-    const blCheckbox = selectionOverlay.querySelector('#includeBLCheckboxDownloadChaimae');
-    const bcCheckbox = selectionOverlay.querySelector('#includeBCCheckboxDownloadChaimae');
-    const continueBtn = selectionOverlay.querySelector('#continueBtnDownloadChaimae');
-
-    continueBtn.addEventListener('click', async () => {
-        const includeOrder = orderCheckbox.checked;
-        const includeBL = blCheckbox.checked;
-        const includeBC = bcCheckbox.checked;
-
-        console.log('✅ [CHAIMAE DOWNLOAD] Include Order:', includeOrder, '| Include BL:', includeBL, '| Include BC:', includeBC);
-
-        selectionOverlay.remove();
-
-        await startBulkDownloadChaimae(selectedIds, organizationType, includeOrder, includeBL, includeBC);
+    const fontSizeRadios = selectionOverlay.querySelectorAll('input[name="fontSizeBulkDownloadChaimae"]');
+    fontSizeRadios.forEach(radio => {
+        radio.addEventListener('change', (e) => {
+            fontSizeRadios.forEach(r => {
+                r.parentElement.style.background = 'transparent';
+                r.parentElement.querySelector('span').style.color = '#999';
+            });
+            if (e.target.checked) {
+                e.target.parentElement.style.background = '#3e3e42';
+                e.target.parentElement.querySelector('span').style.color = '#fff';
+            }
+        });
     });
+
+    selectionOverlay.querySelector('#continueBtnDownloadChaimae').addEventListener('click', async () => {
+        const opts = {
+            includeOrder: selectionOverlay.querySelector('#includeOrderCheckboxDownloadChaimae').checked,
+            includeBL: selectionOverlay.querySelector('#includeBLCheckboxDownloadChaimae').checked,
+            includeBC: selectionOverlay.querySelector('#includeBCCheckboxDownloadChaimae').checked,
+            includeSignature: selectionOverlay.querySelector('#includeSignatureCheckboxDownloadChaimae').checked,
+            includeZeroProducts: selectionOverlay.querySelector('#includeZeroProductsCheckboxDownloadChaimae').checked,
+            selectedFontSize: selectionOverlay.querySelector('input[name="fontSizeBulkDownloadChaimae"]:checked').value
+        };
+        console.log('✅ [CHAIMAE BULK DOWNLOAD] Options:', opts);
+        selectionOverlay.remove();
+        await startBulkDownloadChaimae(selectedIds, organizationType, opts);
+    });
+
+    selectionOverlay.querySelector('#cancelBtnDownloadChaimae').addEventListener('click', () => selectionOverlay.remove());
 
     selectionOverlay.addEventListener('click', (e) => {
-        if (e.target === selectionOverlay) {
-            const includeOrder = orderCheckbox.checked;
-            const includeBL = blCheckbox.checked;
-            const includeBC = bcCheckbox.checked;
-            selectionOverlay.remove();
-            startBulkDownloadChaimae(selectedIds, organizationType, includeOrder, includeBL, includeBC);
-        }
+        if (e.target === selectionOverlay) selectionOverlay.remove();
     });
 
-    setTimeout(() => continueBtn.focus(), 100);
+    setTimeout(() => selectionOverlay.querySelector('#continueBtnDownloadChaimae').focus(), 100);
 };
 
 // Load JSZip library
@@ -5389,29 +6324,44 @@ async function loadJSZipChaimae() {
     });
 }
 
-// Start bulk download
-window.startBulkDownloadChaimae = async function (selectedIds, organizationType, includeOrder = true, includeBL = true, includeBC = true) {
+// Start bulk download with loading indicator and progress bar
+window.startBulkDownloadChaimae = async function (selectedIds, organizationType, options = {}) {
     try {
+        const {
+            includeOrder = true,
+            includeBL = true,
+            includeBC = true,
+            includeSignature = true,
+            includeZeroProducts = false,
+            selectedFontSize = 'medium'
+        } = options;
 
         // Close modal
         document.querySelector('.modal-overlay')?.remove();
 
-        // Show progress notification
-        window.notify.info('Téléchargement', `Génération de ${selectedIds.length} PDF(s)...`, 10000);
-
-        // Get all selected invoices data
-        const invoicesData = [];
-        for (const id of selectedIds) {
-            const result = await window.electron.dbChaimae.getInvoiceById(id);
-            if (result.success && result.data) {
-                invoicesData.push(result.data);
-            }
-        }
-
-        if (invoicesData.length === 0) {
-            window.notify.error('Erreur', 'Aucune facture trouvée', 3000);
-            return;
-        }
+        // Create loading overlay with progress bar
+        const loadingOverlay = document.createElement('div');
+        loadingOverlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.95);z-index:10001;display:flex;align-items:center;justify-content:center;';
+        loadingOverlay.innerHTML = `
+            <div style="background:#2d2d30;border-radius:12px;padding:2rem;max-width:400px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.9);">
+                <div style="text-align:center;margin-bottom:1.5rem;">
+                    <div style="font-size:3rem;margin-bottom:0.5rem;animation:spinCH 1s linear infinite;">⚙️</div>
+                    <h3 style="color:#fff;margin:0;font-size:1.2rem;font-weight:600;">Téléchargement en cours</h3>
+                    <p style="color:#999;margin-top:0.5rem;font-size:0.9rem;">Génération des PDFs...</p>
+                </div>
+                <div style="margin-bottom:1rem;">
+                    <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem;">
+                        <span style="color:#e0e0e0;font-size:0.9rem;">Progression</span>
+                        <span id="progressTextCH" style="color:#2196F3;font-size:0.9rem;font-weight:600;">0/${selectedIds.length}</span>
+                    </div>
+                    <div style="background:#1e1e1e;border-radius:8px;height:8px;overflow:hidden;border:1px solid #3e3e42;">
+                        <div id="progressBarCH" style="background:linear-gradient(90deg, #2196F3, #21CBF3);height:100%;width:0%;transition:width 0.3s ease;"></div>
+                    </div>
+                </div>
+                <style>@keyframes spinCH { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }</style>
+            </div>
+        `;
+        document.body.appendChild(loadingOverlay);
 
         // Load libraries
         if (typeof window.jspdf === 'undefined') {
@@ -5421,23 +6371,38 @@ window.startBulkDownloadChaimae = async function (selectedIds, organizationType,
 
         // Create ZIP file
         const zip = new JSZip();
-        const timestamp = new Date().toISOString().split('T')[0];
+        const timestamp = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
         const folderName = `Factures_CHAIMAE_Export_${timestamp}`;
 
-        // Generate all PDFs and add to ZIP
         let successCount = 0;
+        const progressText = loadingOverlay.querySelector('#progressTextCH');
+        const progressBar = loadingOverlay.querySelector('#progressBarCH');
 
-        for (const invoice of invoicesData) {
+        for (let index = 0; index < selectedIds.length; index++) {
+            const id = selectedIds[index];
             try {
-                const pdfBlob = await generateSinglePDFBlobChaimae(invoice, organizationType, folderName, includeOrder, includeBL, includeBC);
+                // Use the EXACT SAME function as single download with skipModals
+                const pdfBlob = await window.downloadInvoicePDFChaimae(id, true, {
+                    includeOrder,
+                    includeBL,
+                    includeBC,
+                    includeSignature,
+                    includeZeroProducts,
+                    selectedFontSize,
+                    skipModals: true
+                });
 
-                // Organize in folders based on type
-                const invoiceDate = new Date(invoice.document_date);
+                if (!pdfBlob) continue;
+
+                const result = await window.electron.dbChaimae.getInvoiceById(id);
+                if (!result.success || !result.data) continue;
+                const invoice = result.data;
+
+                const invoiceDate = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date);
                 const yearMonth = `${invoiceDate.getFullYear()}-${String(invoiceDate.getMonth() + 1).padStart(2, '0')}`;
                 const clientName = invoice.client_nom.replace(/[^a-zA-Z0-9]/g, '_');
                 const numero = (invoice.document_numero || invoice.document_numero_devis || invoice.document_numero_bl || invoice.id).toString().replace(/\//g, '_');
 
-                // Determine document type folder
                 let docType = 'Documents';
                 let docPrefix = 'Document';
                 if (invoice.document_type === 'facture') {
@@ -5455,45 +6420,46 @@ window.startBulkDownloadChaimae = async function (selectedIds, organizationType,
 
                 let zipPath = '';
                 if (organizationType === 'client-month-type') {
-                    // Client → Mois → Type
                     zipPath = `${clientName}/${yearMonth}/${docType}/${filename}`;
                 } else if (organizationType === 'client-type-month') {
-                    // Client → Type → Mois
                     zipPath = `${clientName}/${docType}/${yearMonth}/${filename}`;
                 } else if (organizationType === 'type-month-client') {
-                    // Type → Mois → Client
                     zipPath = `${docType}/${yearMonth}/${clientName}/${filename}`;
                 } else if (organizationType === 'type-client-month') {
-                    // Type → Client → Mois
                     zipPath = `${docType}/${clientName}/${yearMonth}/${filename}`;
                 } else if (organizationType === 'month-type-client') {
-                    // Mois → Type → Client
                     zipPath = `${yearMonth}/${docType}/${clientName}/${filename}`;
                 } else if (organizationType === 'month-client-type') {
-                    // Mois → Client → Type
                     zipPath = `${yearMonth}/${clientName}/${docType}/${filename}`;
                 } else {
-                    // Tout dans un dossier (flat)
                     zipPath = `${docType}/${filename}`;
                 }
 
                 zip.file(zipPath, pdfBlob);
                 successCount++;
+
+                // Update progress
+                const progress = ((index + 1) / selectedIds.length) * 100;
+                progressBar.style.width = progress + '%';
+                progressText.textContent = `${index + 1}/${selectedIds.length}`;
             } catch (error) {
-                console.error(`Error generating PDF for invoice ${invoice.id}:`, error);
+                console.error(`Error generating PDF for invoice ${id}:`, error);
             }
         }
 
-        // Generate and download ZIP
-        window.notify.info('Téléchargement', 'Création du fichier ZIP...', 3000);
+        // Update loading text
+        loadingOverlay.querySelector('h3').textContent = 'Création du fichier ZIP...';
+        loadingOverlay.querySelector('p').textContent = 'Compression en cours...';
+
         const zipBlob = await zip.generateAsync({ type: 'blob' });
 
-        // Download ZIP file
         const link = document.createElement('a');
         link.href = URL.createObjectURL(zipBlob);
         link.download = `${folderName}.zip`;
         link.click();
         URL.revokeObjectURL(link.href);
+
+        loadingOverlay.remove();
 
         window.notify.success('Succès', `${successCount} PDF(s) téléchargé(s) dans ${folderName}.zip`, 4000);
 
@@ -5505,6 +6471,8 @@ window.startBulkDownloadChaimae = async function (selectedIds, organizationType,
 
     } catch (error) {
         console.error('Error in bulk download:', error);
+        const existingOverlay = document.querySelector('[style*="z-index:10001"]');
+        if (existingOverlay) existingOverlay.remove();
         window.notify.error('Erreur', 'Erreur lors du téléchargement: ' + error.message, 5000);
     }
 };
@@ -5537,44 +6505,60 @@ window.addNewAttachmentChaimae = function (invoiceId) {
                 continue;
             }
 
-            // 1. Read file and save to disk
+            // 1. Read file and upload to server
             const arrayBuffer = await file.arrayBuffer();
             const uint8Array = new Uint8Array(arrayBuffer);
 
-            const saveResult = await window.electron.attachments.save({
+            const uploadResult = await window.electron.attachments.uploadToServer({
                 company: 'CHAIMAE',
                 filename: file.name,
-                data: uint8Array
+                data: uint8Array,
+                mimeType: file.type
             });
 
-            if (!saveResult.success) {
-                window.notify.error('Erreur', `Échec sauvegarde disque: ${file.name}`, 3000);
+            if (!uploadResult.success) {
+                window.notify.error('Erreur', `Échec upload serveur: ${file.name}`, 3000);
                 continue;
             }
 
-            // 2. Add to database with path
+            // 2. Add to database with online URL
             const result = await window.electron.dbChaimae.addAttachment(
                 invoiceId,
                 file.name,
                 file.type,
-                null, // No BLOB for new files
-                saveResult.filePath,
+                null, // No BLOB
+                uploadResult.file_url, // Online URL as file_path
                 file.size
             );
 
             if (result.success) {
                 window.notify.success('Succès', `${file.name} ajouté`, 2000);
             } else {
-                // Cleanup file if DB insert fails
-                await window.electron.attachments.delete(saveResult.filePath);
                 window.notify.error('Erreur', `Échec DB: ${file.name}`, 3000);
             }
         }
 
-        // Refresh specifically the attachments section
+        // Fetch updated invoice data from database to get correct attachment_count
+        const updatedResult = await window.electron.dbChaimae.getInvoiceById(invoiceId);
+        if (updatedResult.success && updatedResult.data) {
+            const correctCount = updatedResult.data.attachment_count || 0;
+            
+            // Update local state with correct count from database
+            const inv = allInvoicesChaimae.find(i => i.id == invoiceId);
+            if (inv) {
+                inv.attachment_count = correctCount;
+            }
+            const filteredInv = filteredInvoicesChaimae.find(i => i.id == invoiceId);
+            if (filteredInv) {
+                filteredInv.attachment_count = correctCount;
+            }
+        }
+
+        // Refresh specifically the attachments section in modal
         refreshAttachmentsChaimae(invoiceId);
-        // Refresh main table
-        loadInvoicesChaimae();
+        
+        // Re-render the display with updated data (no full reload needed)
+        displayInvoicesChaimae(filteredInvoicesChaimae);
     };
 
     input.click();
@@ -5588,11 +6572,17 @@ window.openAttachmentChaimae = async function (attachmentId) {
         if (result.success && result.data) {
             const attachment = result.data;
 
-            if (attachment.file_path) {
-                // Open from disk
+            if (attachment.file_url) {
+                // ✅ Online URL - open in browser
+                await window.electron.attachments.openUrl(attachment.file_url);
+            } else if (attachment.file_path && attachment.file_path.startsWith('http')) {
+                // ✅ file_path contains online URL (new format)
+                await window.electron.attachments.openUrl(attachment.file_path);
+            } else if (attachment.file_path) {
+                // Legacy: local file path
                 await window.electron.attachments.open(attachment.file_path);
             } else if (attachment.file_data) {
-                // Fallback for non-migrated BLOBs (often returned as base64 in Chaimae's DB layer)
+                // Legacy: BLOB fallback
                 let bytes;
                 if (typeof attachment.file_data === 'string') {
                     const binaryString = atob(attachment.file_data);
@@ -5603,7 +6593,6 @@ window.openAttachmentChaimae = async function (attachmentId) {
                 } else {
                     bytes = attachment.file_data;
                 }
-
                 const blob = new Blob([bytes], { type: attachment.file_type });
                 const url = URL.createObjectURL(blob);
                 window.open(url, '_blank');
@@ -5630,12 +6619,13 @@ window.deleteAttachmentChaimae = async function (attachmentId, invoiceId) {
     try {
         // Get attachment to find path
         const attResult = await window.electron.dbChaimae.getAttachment(attachmentId);
-        const pathToDelete = (attResult.success && attResult.data) ? attResult.data.file_path : null;
+        const att = (attResult.success && attResult.data) ? attResult.data : null;
+        const pathToDelete = att && att.file_path && !att.file_path.startsWith('http') ? att.file_path : null;
 
         const result = await window.electron.dbChaimae.deleteAttachment(attachmentId);
 
         if (result.success) {
-            // Delete from disk if path exists
+            // Delete local file only if it's a local path (not an online URL)
             if (pathToDelete) {
                 await window.electron.attachments.delete(pathToDelete);
             }
@@ -5714,16 +6704,22 @@ async function refreshAttachmentsChaimae(invoiceId) {
 
 // Show create global invoice modal
 window.showCreateGlobalInvoiceModalChaimae = async function () {
-    // Check if client filter is selected
-    const clientFilter = document.getElementById('filterClientChaimae').value;
-    if (!clientFilter) {
+    // Check if exactly one client is selected in the (multi-select) client filter
+    const selectedClients = window.MultiSelectFilter ? window.MultiSelectFilter.getValues('filterClientChaimaeHost') : [];
+    if (selectedClients.length === 0) {
         window.notify.error('Erreur', 'Veuillez sélectionner un client dans les filtres', 4000);
         return;
     }
+    if (selectedClients.length > 1) {
+        window.notify.error('Erreur', 'Veuillez sélectionner un seul client pour cette opération', 4000);
+        return;
+    }
+    const clientFilter = selectedClients[0];
 
     // Check if type filter is set to bon_livraison
-    const typeFilter = document.getElementById('filterTypeChaimae').value;
-    if (typeFilter !== 'bon_livraison') {
+    const blActive = document.getElementById('typeCheckBLChaimae')?.dataset.active === 'true'
+                  || document.getElementById('typeToggleBLChaimae')?.dataset.active === 'true';
+    if (!blActive) {
         window.notify.error('Erreur', 'Veuillez sélectionner "Bon de livraison" dans le filtre Type', 4000);
         return;
     }
@@ -5753,7 +6749,7 @@ window.showCreateGlobalInvoiceModalChaimae = async function () {
             </td>
             <td style="padding: 0.75rem; color: #2196f3;">${inv.document_numero || inv.document_numero_bl || '-'}</td>
             <td style="padding: 0.75rem; color: #cccccc;">${inv.document_numero_commande || '-'}</td>
-            <td style="padding: 0.75rem; color: #cccccc;">${new Date(inv.document_date).toLocaleDateString('fr-FR')}</td>
+            <td style="padding: 0.75rem; color: #cccccc;">${(window.safeParseDate||function(d){return new Date(d)})(inv.document_date).toLocaleDateString('fr-FR')}</td>
             <td style="padding: 0.75rem; color: #4caf50;">${formatNumberChaimae(inv.total_ttc || 0)} DH</td>
         </tr>
     `).join('');
@@ -5791,7 +6787,7 @@ window.showCreateGlobalInvoiceModalChaimae = async function () {
                 
                 <div>
                     <label style="display: block; color: #999; margin-bottom: 0.5rem;">Date <span style="color: #f44336;">*</span></label>
-                    <input type="date" id="globalInvoiceDateModal" value="${new Date().toISOString().split('T')[0]}"
+                    <input type="date" id="globalInvoiceDateModal" value="${window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]}"
                            style="width: 100%; padding: 0.75rem; background: #3e3e42; border: 1px solid #555; color: #fff; border-radius: 8px;">
                 </div>
             </div>
@@ -5877,8 +6873,9 @@ window.updateGlobalInvoiceTotals = function () {
     });
 
     const tvaRate = 20;
-    const montantTVA = totalHT * (tvaRate / 100);
-    const totalTTC = totalHT + montantTVA;
+    const montantTVA = Math.round(totalHT * (tvaRate / 100) * 100) / 100;
+    const totalTTC = Math.round((totalHT + montantTVA) * 100) / 100;
+    totalHT = Math.round(totalHT * 100) / 100;
 
     document.getElementById('modalTotalHT').textContent = formatNumberChaimae(totalHT) + ' DH';
     document.getElementById('modalTotalTVA').textContent = formatNumberChaimae(montantTVA) + ' DH';
@@ -5927,12 +6924,12 @@ window.saveGlobalInvoiceFromModal = async function () {
     if (!data) return;
     const clientBons = data.clientBons || [];
 
-    // Calculate totals
+    // Calculate totals (parseFloat to handle string values from API)
     let totalHT = 0;
     selectedIds.forEach(bonId => {
         const bon = clientBons.find(b => b.id === bonId);
         if (bon) {
-            totalHT += bon.total_ht || 0;
+            totalHT += parseFloat(bon.total_ht) || 0;
         }
     });
 
@@ -5965,17 +6962,33 @@ window.saveGlobalInvoiceFromModal = async function () {
             }
         }
 
+        // Build snapshot of selected bons (full data for local storage)
+        const bonsSnapshot = selectedIds.map(bonId => {
+            const bon = clientBons.find(b => b.id === bonId);
+            return bon ? {
+                id: bon.id,
+                document_numero: bon.document_numero || null,
+                document_numero_bl: bon.document_numero_bl || null,
+                document_numero_commande: bon.document_numero_commande || null,
+                document_date: bon.document_date || null,
+                total_ht: parseFloat(bon.total_ht) || 0,
+                total_ttc: parseFloat(bon.total_ttc) || 0,
+                client_nom: bon.client_nom || data.clientName
+            } : { id: bonId };
+        });
+
         const formData = {
             client: { nom: data.clientName, ICE: data.clientICE },
             client_id: data.clientId,
-            company_code: 'CHAIMAE', // Ensure company_code is sent
+            company_code: 'CHAIMAE',
             document_numero: numero,
             document_date: date,
             total_ht: totalHT,
             tva_rate: tvaRate,
             montant_tva: montantTVA,
             total_ttc: totalTTC,
-            bon_livraison_ids: selectedIds
+            bon_livraison_ids: selectedIds,
+            bons_snapshot: bonsSnapshot
         };
 
         console.log('📤 [FRONTEND] Creating global invoice with data:', JSON.stringify(formData, null, 2));
@@ -6129,8 +7142,12 @@ window.initInvoicesListChaimaePage = function () {
 
                 const { jsPDF } = window.jspdf;
                 const doc = new jsPDF();
+
+                // Load editable PDF text
+                const pdfText = await window.loadCompanyPdfText('CHAIMAE');
+
                 const blueColor = [52, 103, 138];
-                const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+                const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
                 const addHeader = () => {
                     // Add Logo with detailed logging
@@ -6174,17 +7191,17 @@ window.initInvoicesListChaimaePage = function () {
                     console.log('');
 
                     // Company Header
-                    doc.setFontSize(16);
+                    doc.setFontSize(18);
                     doc.setTextColor(...blueColor);
                     doc.setFont(undefined, 'bold');
-                    doc.text('CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 18, { align: 'center' });
+                    doc.text(pdfText.company_name || 'CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
 
-                    doc.setFontSize(8);
+                    doc.setFontSize(10);
                     doc.setFont(undefined, 'normal');
                     doc.setTextColor(0, 0, 0);
-                    doc.text('Patente N° 52003366 - NIF : 40190505', 105, 25, { align: 'center' });
-                    doc.text('RC N° : 10487 - CNSS : 8721591', 105, 30, { align: 'center' });
-                    doc.text('ICE : 001544861000014', 105, 35, { align: 'center' });
+                    doc.text(pdfText.header_line1 || 'Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
+                    doc.text(pdfText.header_line2 || 'RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
+                    doc.text(pdfText.header_line3 || 'ICE : 001544861000014', 105, 37, { align: 'center' });
 
                     doc.setFontSize(11);
                     doc.setFont(undefined, 'bold');
@@ -6214,10 +7231,10 @@ window.initInvoicesListChaimaePage = function () {
                     doc.setTextColor(0, 0, 0);
                     doc.setFontSize(7);
                     doc.setFont(undefined, 'normal');
-                    doc.text('RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANQ', 15, 275);
-                    doc.text('Email: errbahiabderrahim@gmail.com', 15, 279);
-                    doc.text('ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
-                    doc.text('Tel: +212 661 307 323', 15, 287);
+                    doc.text(pdfText.footer_line1 || 'RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANK', 15, 275);
+                    doc.text(pdfText.footer_line2 || 'Email: errbahiabderrahim@gmail.com', 15, 279);
+                    doc.text(pdfText.footer_line3 || 'ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
+                    doc.text(pdfText.footer_line4 || 'Tel: +212 661 307 323', 15, 287);
 
                     // Page numbering
                     if (pageNum && totalPages) {
@@ -6259,10 +7276,10 @@ window.initInvoicesListChaimaePage = function () {
 
                     if (sortOrder === 'oldest') {
                         // Sort from oldest to newest (ascending by date)
-                        sortedBons.sort((a, b) => new Date(a.document_date) - new Date(b.document_date));
+                        sortedBons.sort((a, b) => (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date));
                     } else if (sortOrder === 'newest') {
                         // Sort from newest to oldest (descending by date)
-                        sortedBons.sort((a, b) => new Date(b.document_date) - new Date(a.document_date));
+                        sortedBons.sort((a, b) => (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date));
                     } else if (sortOrder === 'numero_asc') {
                         // Sort by document number ascending (1 → 99)
                         sortedBons.sort((a, b) => {
@@ -6276,7 +7293,7 @@ window.initInvoicesListChaimaePage = function () {
                             const numCompare = numA - numB;
                             if (numCompare !== 0) return numCompare;
                             // Secondary sort by date if numbers are equal
-                            return new Date(a.document_date) - new Date(b.document_date);
+                            return (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
                         });
                     } else if (sortOrder === 'numero_desc') {
                         // Sort by document number descending (99 → 1)
@@ -6291,7 +7308,7 @@ window.initInvoicesListChaimaePage = function () {
                             const numCompare = numB - numA;
                             if (numCompare !== 0) return numCompare;
                             // Secondary sort by date if numbers are equal
-                            return new Date(b.document_date) - new Date(a.document_date);
+                            return (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date);
                         });
                     }
                     // If sortOrder is null, keep original order
@@ -6325,7 +7342,7 @@ window.initInvoicesListChaimaePage = function () {
                         const bonHT = parseFloat(bon.total_ht) || 0;
                         doc.text(bon.document_numero_bl || bon.document_numero || '-', 20, currentY + 3);
                         doc.text(bon.document_numero_commande || '-', 70, currentY + 3);
-                        doc.text(new Date(bon.document_date).toLocaleDateString('fr-FR'), 120, currentY + 3);
+                        doc.text((window.safeParseDate||function(d){return new Date(d)})(bon.document_date).toLocaleDateString('fr-FR'), 120, currentY + 3);
                         doc.text(`${formatNumber(bonHT)} DH`, 180, currentY + 3, { align: 'right' });
                         currentY += 8;
                     });
@@ -6372,12 +7389,24 @@ window.initInvoicesListChaimaePage = function () {
                 // For Global Invoice (has bons array), always show "Facture Globale"
                 if (invoice.bons && invoice.bons.length > 0) {
                     console.log('✅ [GLOBAL INVOICE PDF] This is a Global Invoice - showing "Facture Globale"');
-                    doc.text(`La Présente Facture est Arrêtée à la somme de : ${amountInWords}`, 15, currentY, { maxWidth: 180 });
+                    const amountText = `La Présente Facture est Arrêtée à la somme de : ${amountInWords}`;
+                    const amountLines = doc.splitTextToSize(amountText, 180);
+                    
+                    amountLines.forEach(line => {
+                        doc.text(line, 15, currentY);
+                        currentY += 4.5;
+                    });
                 } else if (invoice.document_type !== 'bon_livraison') {
                     // For regular invoices (not global)
                     const docTypeText = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
                     console.log('📄 [REGULAR INVOICE PDF] Regular invoice type:', docTypeText);
-                    doc.text(`La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`, 15, currentY, { maxWidth: 180 });
+                    const amountText = `La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`;
+                    const amountLines = doc.splitTextToSize(amountText, 180);
+                    
+                    amountLines.forEach(line => {
+                        doc.text(line, 15, currentY);
+                        currentY += 4.5;
+                    });
                 }
 
                 // Add notes if any
@@ -6760,8 +7789,8 @@ window.searchClientsEditChaimae = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClientsEditChaimae = allClientsChaimae.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
 
@@ -6780,7 +7809,7 @@ window.displayClientsListEditChaimae = function () {
 
     dropdown.innerHTML = filteredClientsEditChaimae.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClientEditChaimae('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClientEditChaimae('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -6813,9 +7842,12 @@ window.hideClientsListEditChaimae = function () {
     }, 200);
 }
 
-window.selectClientEditChaimae = function (nom, ice) {
+window.selectClientEditChaimae = function (nom, ice, clientIf) {
     document.getElementById('editClientNomChaimae').value = nom;
     document.getElementById('editClientICEChaimae').value = ice;
+    if (document.getElementById('editClientIFChaimae')) {
+        document.getElementById('editClientIFChaimae').value = clientIf || '';
+    }
     const dropdown = document.getElementById('clientsDropdownEditChaimae');
     if (dropdown) dropdown.style.display = 'none';
 }
@@ -6984,30 +8016,108 @@ async function generateSAAISSPDFForChaimae(invoice) {
     }
 }
 
+// Toggle Featured Status Chaimae (from table row)
+window.toggleFeaturedChaimae = async function (invoiceId, element) {
+    try {
+        const currentFeatured = element.dataset.featured === '1';
+        const newFeatured = currentFeatured ? 0 : 1;
+
+        const result = await window.electron.dbChaimae.updateInvoiceMetadata(invoiceId, {
+            is_featured: newFeatured
+        });
+
+        if (result.success) {
+            const inv = allInvoicesChaimae.find(i => i.id == invoiceId);
+            if (inv) inv.is_featured = newFeatured;
+            const filteredInv = filteredInvoicesChaimae.find(i => i.id == invoiceId);
+            if (filteredInv) filteredInv.is_featured = newFeatured;
+
+            element.dataset.featured = newFeatured ? '1' : '0';
+            element.textContent = newFeatured ? '⭐' : '☆';
+            element.style.filter = newFeatured ? 'none' : 'grayscale(1) opacity(0.3)';
+            element.title = newFeatured ? 'Retirer des importantes' : 'Marquer comme importante';
+        } else {
+            window.notify.error('Erreur', 'Échec de la mise à jour');
+        }
+    } catch (error) {
+        console.error('Toggle featured error:', error);
+        window.notify.error('Erreur', 'Une erreur est survenue');
+    }
+};
+
+// Toggle Featured Status Chaimae (from modal details)
+window.toggleFeaturedInModalChaimae = async function (invoiceId, buttonElement) {
+    try {
+        const currentFeatured = buttonElement.dataset.featured === '1';
+        const newFeatured = currentFeatured ? 0 : 1;
+
+        const result = await window.electron.dbChaimae.updateInvoiceMetadata(invoiceId, {
+            is_featured: newFeatured
+        });
+
+        if (result.success) {
+            const inv = allInvoicesChaimae.find(i => i.id == invoiceId);
+            if (inv) inv.is_featured = newFeatured;
+            const filteredInv = filteredInvoicesChaimae.find(i => i.id == invoiceId);
+            if (filteredInv) filteredInv.is_featured = newFeatured;
+
+            buttonElement.dataset.featured = newFeatured ? '1' : '0';
+            buttonElement.style.background = newFeatured ? '#ffa726' : '#666';
+            buttonElement.querySelector('span').textContent = newFeatured ? '⭐' : '☆';
+            buttonElement.childNodes[2].textContent = newFeatured ? 'Retirer des importantes' : 'Marquer comme importante';
+
+            const tableStarElement = document.querySelector(`span[onclick*="toggleFeaturedChaimae(${invoiceId}"]`);
+            if (tableStarElement) {
+                tableStarElement.dataset.featured = newFeatured ? '1' : '0';
+                tableStarElement.textContent = newFeatured ? '⭐' : '☆';
+                tableStarElement.style.filter = newFeatured ? 'none' : 'grayscale(1) opacity(0.3)';
+                tableStarElement.title = newFeatured ? 'Retirer des importantes' : 'Marquer comme importante';
+            }
+
+            window.notify.success('Succès', newFeatured ? 'Facture marquée comme importante' : 'Facture retirée des importantes');
+        } else {
+            window.notify.error('Erreur', 'Échec de la mise à jour');
+        }
+    } catch (error) {
+        console.error('Toggle featured in modal error:', error);
+        window.notify.error('Erreur', 'Une erreur est survenue');
+    }
+};
+
 // Update AR Status for Chaimae invoice
 window.updateArStatusChaimae = async function (id, newStatus) {
     try {
         console.log(`🕒 Updating AR Status for invoice ${id} to: ${newStatus}`);
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
 
         const result = await window.electron.dbChaimae.updateInvoice(id, {
             document: {
-                ar_status: newStatus
+                ar_status: newStatus,
+                updated_by_user_id: currentUser.id || null,
+                updated_by_user_name: currentUser.name || null,
+                updated_by_user_email: currentUser.email || null
             }
         });
 
         if (result.success) {
             window.notify.success('Succès', 'Statut AR mis à jour', 2000);
+            
+            // Update local state immediately in both arrays
             const invoice = allInvoicesChaimae.find(inv => inv.id === id);
-            if (invoice) invoice.ar_status = newStatus;
-
-            const selects = document.querySelectorAll('select');
-            for (const s of selects) {
-                if (s.getAttribute('onchange') && s.getAttribute('onchange').includes(`updateArStatusChaimae(${id}`)) {
-                    s.style.background = newStatus === 'accuse' ? '#1b5e20' :
-                        newStatus === 'en_attente' ? '#e65100' :
-                            '#424242';
-                }
+            if (invoice) {
+                invoice.ar_status = newStatus;
+                invoice.is_modified = true;
+                invoice.updated_by_user_name = currentUser.name || invoice.updated_by_user_name;
             }
+            const filteredInv = filteredInvoicesChaimae.find(inv => inv.id === id);
+            if (filteredInv) {
+                filteredInv.ar_status = newStatus;
+                filteredInv.is_modified = true;
+                filteredInv.updated_by_user_name = currentUser.name || filteredInv.updated_by_user_name;
+            }
+            
+            // Re-render the display with updated data (no full reload needed)
+            displayInvoicesChaimae(filteredInvoicesChaimae);
         } else {
             window.notify.error('Erreur', 'Impossible de mettre à jour le statut', 3000);
             loadInvoicesChaimae();
@@ -7017,3 +8127,143 @@ window.updateArStatusChaimae = async function (id, newStatus) {
         loadInvoicesChaimae();
     }
 }
+
+// Handle payment status change from dropdown - show modal for Payé
+window.handlePaymentChangeChaimae = function(id, value, selectEl, previousStatus) {
+    if (value === 'payé' || value === 'partiellement payé') {
+        selectEl.value = previousStatus;
+        selectEl.style.background = previousStatus === 'payé' ? '#4caf50' : previousStatus === 'partiellement payé' ? '#f57f17' : '#f44336';
+        selectEl.style.color = previousStatus === 'partiellement payé' ? '#fff59d' : 'white';
+        const inv = allInvoicesChaimae.find(i => i.id == id);
+        window.showEditPaymentModalChaimae(id, previousStatus || 'en attente de paiement', inv?.payment_method || '', inv?.document_date || '', inv?.payment_date || '', inv?.total_ttc || 0, inv?.montant_tva || 0);
+    } else {
+        window.updatePaymentStatusChaimae(id, value);
+        selectEl.style.background = '#f44336';
+    }
+};
+
+// Update Payment Status for Chaimae invoice
+window.updatePaymentStatusChaimae = async function (id, status) {
+    try {
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        // Reverting to a non-paid status: wipe all payment records so the invoice
+        // is exactly as if it was never paid.
+        if (status !== 'payé' && status !== 'partiellement payé' && typeof window.deleteAllInvoicePayments === 'function') {
+            await window.deleteAllInvoicePayments(window.electron.dbChaimae, id);
+        }
+        const result = await window.electron.dbChaimae.updateInvoice(id, {
+            payment_status: status,
+            payment_method: status === 'payé' ? null : null,
+            updated_by_user_id: currentUser.id || null,
+            updated_by_user_name: currentUser.name || null,
+            updated_by_user_email: currentUser.email || null
+        });
+
+        if (result.success) {
+            window.notify.success('Succès', 'Statut de paiement mis à jour', 2000);
+
+            const inv = allInvoicesChaimae.find(i => i.id == id);
+            if (inv) {
+                inv.payment_status = status;
+                if (status !== 'payé') { inv.payment_method = null; inv.payment_date = null; }
+            }
+            const filteredInv = filteredInvoicesChaimae.find(i => i.id == id);
+            if (filteredInv) {
+                filteredInv.payment_status = status;
+                if (status !== 'payé') { filteredInv.payment_method = null; filteredInv.payment_date = null; }
+            }
+
+            displayInvoicesChaimae(filteredInvoicesChaimae);
+        } else {
+            console.error('Update payment status error:', result.error);
+            window.notify.error('Erreur', 'Échec de la mise à jour: ' + result.error);
+        }
+    } catch (error) {
+        console.error('Update payment status exception:', error);
+        window.notify.error('Erreur', 'Une erreur est survenue');
+    }
+};
+
+// Bulk reset: convert all "sans_accuse" to empty
+window.bulkResetArStatusChaimae = async function () {
+    const toReset = allInvoicesChaimae.filter(inv => inv.ar_status === 'sans_accuse' && inv.document_type !== 'devis');
+    if (toReset.length === 0) {
+        window.notify.info('Info', 'Aucune facture avec "Sans accusé" trouvée.', 3000);
+        return;
+    }
+    if (!confirm(`Convertir ${toReset.length} facture(s) de "Sans accusé" → vide ?`)) return;
+
+    let success = 0;
+    for (const inv of toReset) {
+        try {
+            const result = await window.electron.dbChaimae.updateInvoice(inv.id, { document: { ar_status: '' } });
+            if (result.success) { inv.ar_status = ''; success++; }
+        } catch (e) { console.warn('Reset AR error for', inv.id, e); }
+    }
+    window.notify.success('✅', `${success}/${toReset.length} facture(s) mises à jour.`, 3000);
+    loadInvoicesChaimae();
+};
+
+// Export invoices to Excel for CHAIMAE
+window.exportExcelChaimae = async function () {
+    try {
+        if (!filteredInvoicesChaimae || filteredInvoicesChaimae.length === 0) {
+            window.notify.info('Info', 'Aucune facture à exporter (liste vide ou filtrée).', 3000);
+            return;
+        }
+        window.notify.info('Export', `Préparation de l\'export de ${filteredInvoicesChaimae.length} facture(s)...`, 2000);
+        const result = await window.electron.excel.exportInvoices(filteredInvoicesChaimae, 'CHAIMAE');
+        if (result.success) {
+            window.notify.success('Succès', `${result.count} facture(s) exportée(s) en Excel.`, 3000);
+        } else if (!result.canceled) {
+            window.notify.error('Erreur', 'Échec de l\'export: ' + (result.error || 'Erreur inconnue'), 3000);
+        }
+    } catch (error) {
+        console.error('Excel export error:', error);
+        window.notify.error('Erreur', 'Une erreur est survenue lors de l\'export.', 3000);
+    }
+};
+
+// Migrate local attachments to server (CHAIMAE)
+window.migrateAttachmentsToServerChaimae = async function () {
+    const confirmed = await customConfirm(
+        'Migration des pièces jointes',
+        'Cela va transférer toutes les pièces jointes locales vers le serveur en ligne. Continuer ?',
+        'info'
+    );
+    if (!confirmed) return;
+
+    const loadingNotif = window.notify.loading('Migration en cours...', 'Transfert vers le serveur');
+    try {
+        const result = await window.electron.attachments.migrateToServer({ company: 'CHAIMAE' });
+        window.notify.remove(loadingNotif);
+        if (result.success) {
+            window.notify.success('Migration terminée', `${result.migrated} fichier(s) transféré(s) vers le serveur.`, 5000);
+            loadInvoicesChaimae();
+        } else {
+            window.notify.error('Erreur', result.error || 'Échec de la migration', 4000);
+        }
+    } catch (e) {
+        window.notify.remove(loadingNotif);
+        window.notify.error('Erreur', e.message, 4000);
+    }
+};
+// Add toggle function for Payment Date Filter
+window.togglePaymentFilterChaimae = function() {
+    const type = document.getElementById('filterPaymentTypeChaimae').value;
+    document.getElementById('filterPaymentMonthYearChaimae').style.display = type === 'month_year' ? 'block' : 'none';
+    document.getElementById('filterPaymentYearOnlyChaimae').style.display = type === 'year' ? 'block' : 'none';
+    document.getElementById('filterPaymentExactChaimae').style.display = type === 'exact' ? 'block' : 'none';
+    document.getElementById('filterPaymentRangeChaimae').style.display = type === 'range' ? 'flex' : 'none';
+    
+    // Clear values when hiding
+    if (type !== 'month_year') document.getElementById('filterPaymentMonthYearChaimae').value = '';
+    if (type !== 'year') document.getElementById('filterPaymentYearOnlyChaimae').value = '';
+    if (type !== 'exact') document.getElementById('filterPaymentExactChaimae').value = '';
+    if (type !== 'range') {
+        document.getElementById('filterPaymentStartChaimae').value = '';
+        document.getElementById('filterPaymentEndChaimae').value = '';
+    }
+    
+    if (typeof filterInvoicesChaimae === 'function') filterInvoicesChaimae();
+};

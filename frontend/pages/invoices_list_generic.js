@@ -1,4 +1,12 @@
 // Generic Invoices List Page (MRY & MULTI)
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatListGeneric(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 let currentCompany = 'MRY'; // Will be set by router
 
 function InvoicesListGenericPage() {
@@ -314,7 +322,7 @@ window.loadInvoices = async function () {
             if (selectedYear && selectedYear !== '') {
                 // Filter invoices by selected year
                 invoices = invoices.filter(inv => {
-                    const year = inv.year || new Date(inv.document_date).getFullYear();
+                    const year = inv.year || (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
                     return year.toString() === selectedYear;
                 });
                 console.log(`📊 [LOAD] Filtered to year ${selectedYear}:`, invoices.length, 'invoices');
@@ -412,7 +420,7 @@ function displayInvoices(invoices) {
         const numeroOrder = invoice.document_numero_Order || invoice.document_numero_order;
 
         console.log('📊 [DISPLAY] Displaying numero:', numero, 'for invoice', invoice.id);
-        const date = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const date = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         // Build document number display with N° Order below if exists
         let documentDisplay = `<strong>${numero}</strong>`;
@@ -593,7 +601,7 @@ window.changePaginationPage = function (direction) {
 // Populate filter dropdowns
 function populateFilters() {
     // Get unique years from invoices
-    const invoiceYears = [...new Set(allInvoices.map(inv => new Date(inv.document_date).getFullYear()))];
+    const invoiceYears = [...new Set(allInvoices.map(inv => (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear()))];
 
     // Add current year and previous 2 years if not present
     const currentYear = new Date().getFullYear();
@@ -650,7 +658,7 @@ window.filterInvoices = async function () {
     // Filter by year
     if (filterYear) {
         filtered = filtered.filter(inv => {
-            const year = new Date(inv.document_date).getFullYear().toString();
+            const year = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear().toString();
             return year === filterYear;
         });
     }
@@ -658,7 +666,7 @@ window.filterInvoices = async function () {
     // Filter by month
     if (filterMonth) {
         filtered = filtered.filter(inv => {
-            const month = new Date(inv.document_date).getMonth() + 1;
+            const month = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getMonth() + 1;
             const monthStr = month.toString().padStart(2, '0');
             return monthStr === filterMonth;
         });
@@ -835,8 +843,8 @@ window.sortTable = function (column) {
                 break;
 
             case 'date':
-                valueA = new Date(a.document_date || 0).getTime();
-                valueB = new Date(b.document_date || 0).getTime();
+                valueA = (window.safeParseDate||function(d){return new Date(d)})(a.document_date || 0).getTime();
+                valueB = (window.safeParseDate||function(d){return new Date(d)})(b.document_date || 0).getTime();
                 break;
 
             case 'total_ht':
@@ -880,7 +888,7 @@ window.viewInvoice = async function (id) {
         }
 
         const invoice = result.data;
-        const date = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const date = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
         const docNumber = invoice.document_numero || invoice.document_numero_devis || '-';
         const typeLabel = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
 
@@ -948,6 +956,10 @@ window.viewInvoice = async function (id) {
                             <span style="color:#999;font-size:0.9rem;">ICE:</span>
                             <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${invoice.client_ice}</div>
                         </div>
+                        <div style="margin-top:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">IF:</span>
+                            <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${invoice.client_if || ''}</div>
+                        </div>
                     </div>
                 </div>
                 
@@ -998,8 +1010,8 @@ window.viewInvoice = async function (id) {
                                     <tr style="border-bottom:1px solid #3e3e42;">
                                         <td style="padding:0.75rem;color:#fff;word-break:break-word;max-width:400px;overflow-wrap:break-word;white-space:pre-wrap;">${designation}</td>
                                         <td style="padding:0.75rem;text-align:center;color:#fff;white-space:nowrap;">${p.quantite}</td>
-                                        <td style="padding:0.75rem;text-align:right;color:#fff;white-space:nowrap;">${formatNumber(parseFloat(p.prix_unitaire_ht))} DH</td>
-                                        <td style="padding:0.75rem;text-align:right;color:#fff;font-weight:500;white-space:nowrap;">${formatNumber(parseFloat(p.total_ht))} DH</td>
+                                        <td style="padding:0.75rem;text-align:right;color:#fff;white-space:nowrap;">${smartFormatListGeneric(parseFloat(p.prix_unitaire_ht))} DH</td>
+                                        <td style="padding:0.75rem;text-align:right;color:#fff;font-weight:500;white-space:nowrap;">${smartFormatListGeneric(parseFloat(p.total_ht))} DH</td>
                                     </tr>
                                     `;
         }).join('')}
@@ -1179,7 +1191,7 @@ window.editInvoice = async function (id) {
                         <!-- Client Info -->
                         <div class="edit-section">
                             <h3>Client</h3>
-                            <div class="form-row">
+                            <div class="form-row" style="grid-template-columns: 2fr 1fr 1fr;">
                                 <div class="form-field" style="position: relative;">
                                     <label>Nom du client</label>
                                     <input type="text" id="editClientNom" value="${invoice.client_nom}" required
@@ -1190,6 +1202,10 @@ window.editInvoice = async function (id) {
                                 <div class="form-field">
                                     <label>N° ICE</label>
                                     <input type="text" id="editClientICE" value="${invoice.client_ice}">
+                                </div>
+                                <div class="form-field">
+                                    <label>IF</label>
+                                    <input type="text" id="editClientIF" value="${invoice.client_if || ''}" placeholder="Identifiant Fiscal (chiffres uniquement)" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                                 </div>
                             </div>
                         </div>
@@ -1226,7 +1242,7 @@ window.editInvoice = async function (id) {
                                     <div class="edit-product-row" data-index="${index}">
                                         <textarea placeholder="Désignation" rows="2" onkeydown="handleArrowNavigationEdit(event, 0)">${p.designation || ''}</textarea>
                                         <input type="text" placeholder="Quantité" value="${p.quantite || ''}" onchange="recalculateEditTotals()" onkeydown="handleArrowNavigationEdit(event, 1)">
-                                        <input type="number" step="0.01" placeholder="Prix HT" value="${p.prix_unitaire_ht || 0}" onchange="recalculateEditTotals()" onkeydown="handleArrowNavigationEdit(event, 2)">
+                                        <input type="number" step="any" placeholder="Prix HT" value="${p.prix_unitaire_ht || 0}" onchange="recalculateEditTotals()" onkeydown="handleArrowNavigationEdit(event, 2)">
                                         <button type="button" onclick="this.closest('.edit-product-row').remove(); recalculateEditTotals()">
                                             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                                                 <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
@@ -1394,7 +1410,7 @@ window.addEditProductRow = function () {
     row.innerHTML = `
         <textarea placeholder="Désignation" rows="2" onkeydown="handleArrowNavigationEdit(event, 0)"></textarea>
         <input type="text" placeholder="Quantité" onchange="recalculateEditTotals()" onkeydown="handleArrowNavigationEdit(event, 1)">
-        <input type="number" step="0.01" placeholder="Prix HT" value="0" onchange="recalculateEditTotals()" onkeydown="handleArrowNavigationEdit(event, 2)">
+        <input type="number" step="any" placeholder="Prix HT" value="0" onchange="recalculateEditTotals()" onkeydown="handleArrowNavigationEdit(event, 2)">
         <button type="button" onclick="this.closest('.edit-product-row').remove(); recalculateEditTotals()">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
@@ -1598,7 +1614,8 @@ async function handleEditSubmit(e, invoiceId) {
         const updateData = {
             client: {
                 nom: document.getElementById('editClientNom').value,
-                ICE: document.getElementById('editClientICE').value
+                ICE: document.getElementById('editClientICE').value,
+                IF: document.getElementById('editClientIF')?.value || ''
             },
             document: documentData,
             products,
@@ -2057,7 +2074,7 @@ window.convertInvoiceType = async function (invoiceId, currentType) {
             },
             document: {
                 type: newType,
-                date: invoice.document_date || new Date().toISOString().split('T')[0],
+                date: invoice.document_date || (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]),
                 numero: newType === 'facture' ? newNumero : null,
                 numero_devis: newType === 'devis' ? newNumero : null,
                 numero_Order: newType === 'facture' ? newNumeroOrder : null,
@@ -2476,12 +2493,15 @@ window.downloadInvoicePDF = async function (invoiceId) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('MRY');
+
         // Colors
         const blueColor = [33, 97, 140]; // #21618C
         const greenColor = [16, 172, 132]; // #10AC84
         const orangeColor = [255, 152, 0]; // #FF9800
 
-        const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         // Function to add header to any page
         const addHeader = (isFirstPage = true) => {
@@ -2501,14 +2521,14 @@ window.downloadInvoicePDF = async function (invoiceId) {
             doc.setFontSize(18);
             doc.setTextColor(...blueColor);
             doc.setFont(undefined, 'bold');
-            doc.text('MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
+            doc.text(pdfText.company_name || 'MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
 
             doc.setFontSize(10);
             doc.setFont(undefined, 'normal');
             doc.setTextColor(0, 0, 0);
-            doc.text('TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
-            doc.text('VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
-            doc.text('VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
+            doc.text(pdfText.header_line1 || 'TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
+            doc.text(pdfText.header_line2 || 'VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
+            doc.text(pdfText.header_line3 || 'VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
 
             // Client Info
             doc.setFontSize(11);
@@ -2557,10 +2577,10 @@ window.downloadInvoicePDF = async function (invoiceId) {
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(7);
             doc.setFont(undefined, 'normal');
-            doc.text('NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 275);
-            doc.text('R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANQ', 15, 279);
-            doc.text('AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 283);
-            doc.text('EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 287);
+            doc.text(pdfText.footer_line1 || 'NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 275);
+            doc.text(pdfText.footer_line2 || 'R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANK', 15, 279);
+            doc.text(pdfText.footer_line3 || 'AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 283);
+            doc.text(pdfText.footer_line4 || 'EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 287);
 
             // Page numbering
             if (pageNum && totalPages) {
@@ -2761,12 +2781,18 @@ window.downloadInvoicePDF = async function (invoiceId) {
         doc.setFont(undefined, 'italic');
         const amountInWords = numberToFrenchWords(invoice.total_ttc);
         const docTypeText = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
-        doc.text(`La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`, 15, currentY, { maxWidth: 180 });
+        const amountText = `La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`;
+        const amountLines = doc.splitTextToSize(amountText, 180);
+        
+        amountLines.forEach(line => {
+            doc.text(line, 15, currentY);
+            currentY += 4.5;
+        });
 
         // Add notes if any
         const noteResult = await window.electron.db.getNote(invoiceId);
         if (noteResult.success && noteResult.data) {
-            currentY += 15;
+            currentY += 10;
             doc.setFontSize(8);
             doc.setFont(undefined, 'bold');
             doc.setTextColor(96, 125, 139);
@@ -2918,12 +2944,15 @@ window.downloadBonDeTravauxPDF = async function (invoiceId) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('MRY');
+
         // Colors
         const blueColor = [33, 97, 140];
         const greenColor = [16, 172, 132];
         const purpleColor = [156, 39, 176]; // For "Bon de travaux"
 
-        const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         // Function to add header
         const addHeader = (isFirstPage = true) => {
@@ -2943,14 +2972,14 @@ window.downloadBonDeTravauxPDF = async function (invoiceId) {
             doc.setFontSize(18);
             doc.setTextColor(...blueColor);
             doc.setFont(undefined, 'bold');
-            doc.text('MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
+            doc.text(pdfText.company_name || 'MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
 
             doc.setFontSize(10);
             doc.setFont(undefined, 'normal');
             doc.setTextColor(0, 0, 0);
-            doc.text('TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
-            doc.text('VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
-            doc.text('VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
+            doc.text(pdfText.header_line1 || 'TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
+            doc.text(pdfText.header_line2 || 'VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
+            doc.text(pdfText.header_line3 || 'VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
 
             // Client Info
             doc.setFontSize(11);
@@ -2984,10 +3013,10 @@ window.downloadBonDeTravauxPDF = async function (invoiceId) {
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(7);
             doc.setFont(undefined, 'normal');
-            doc.text('NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 275);
-            doc.text('R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANQ', 15, 279);
-            doc.text('AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 283);
-            doc.text('EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 287);
+            doc.text(pdfText.footer_line1 || 'NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 275);
+            doc.text(pdfText.footer_line2 || 'R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANK', 15, 279);
+            doc.text(pdfText.footer_line3 || 'AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 283);
+            doc.text(pdfText.footer_line4 || 'EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 287);
 
             // Page numbering
             if (pageNum && totalPages) {
@@ -3501,7 +3530,7 @@ window.startBulkDownload = async function (selectedIds, organizationType, includ
 
         // Create ZIP file
         const zip = new JSZip();
-        const timestamp = new Date().toISOString().split('T')[0];
+        const timestamp = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
         const folderName = `Factures_Export_${timestamp}`;
 
         // Generate all PDFs and add to ZIP
@@ -3512,7 +3541,7 @@ window.startBulkDownload = async function (selectedIds, organizationType, includ
                 const pdfBlob = await generateSinglePDFBlob(invoice, organizationType, folderName, includeOrder);
 
                 // Organize in folders based on type
-                const invoiceDate = new Date(invoice.document_date);
+                const invoiceDate = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date);
                 const yearMonth = `${invoiceDate.getFullYear()}-${String(invoiceDate.getMonth() + 1).padStart(2, '0')}`;
                 const clientName = invoice.client_nom.replace(/[^a-zA-Z0-9]/g, '_');
                 const numero = (invoice.document_numero || invoice.document_numero_devis || invoice.id).replace(/\//g, '_');
@@ -3588,11 +3617,14 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
 
+    // Load editable PDF text
+    const pdfText = await window.loadCompanyPdfText('MRY');
+
     // Colors
     const blueColor = [33, 97, 140];
     const greenColor = [16, 172, 132];
     const orangeColor = [255, 152, 0];
-    const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+    const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
     // Add header function (same as before)
     const addHeader = () => {
@@ -3608,14 +3640,14 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
         doc.setFontSize(18);
         doc.setTextColor(...blueColor);
         doc.setFont(undefined, 'bold');
-        doc.text('MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
+        doc.text(pdfText.company_name || 'MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
 
         doc.setFontSize(10);
         doc.setFont(undefined, 'normal');
         doc.setTextColor(0, 0, 0);
-        doc.text('TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
-        doc.text('VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
-        doc.text('VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
+        doc.text(pdfText.header_line1 || 'TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
+        doc.text(pdfText.header_line2 || 'VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
+        doc.text(pdfText.header_line3 || 'VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
 
         doc.setFontSize(11);
         doc.setFont(undefined, 'bold');
@@ -3661,10 +3693,10 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
         doc.setTextColor(0, 0, 0);
         doc.setFontSize(7);
         doc.setFont(undefined, 'normal');
-        doc.text('NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 280);
-        doc.text('R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANQ', 15, 284);
-        doc.text('AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 288);
-        doc.text('EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 292);
+        doc.text(pdfText.footer_line1 || 'NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 280);
+        doc.text(pdfText.footer_line2 || 'R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANK', 15, 284);
+        doc.text(pdfText.footer_line3 || 'AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 288);
+        doc.text(pdfText.footer_line4 || 'EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 292);
     };
 
     addHeader();
@@ -3793,7 +3825,13 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
     doc.setFont(undefined, 'italic');
     const amountInWords = numberToFrenchWords(invoice.total_ttc);
     const docTypeText = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
-    doc.text(`La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`, 15, currentY, { maxWidth: 180 });
+    const amountText = `La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`;
+    const amountLines = doc.splitTextToSize(amountText, 180);
+    
+    amountLines.forEach(line => {
+        doc.text(line, 15, currentY);
+        currentY += 4.5;
+    });
 
     // Add notes if invoice has an id (for bulk download, notes might not be loaded)
     if (invoice.id) {
@@ -4057,8 +4095,8 @@ window.searchClientsEdit = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClientsEdit = allClients.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
 
@@ -4077,7 +4115,7 @@ function displayClientsListEdit() {
 
     dropdown.innerHTML = filteredClientsEdit.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClientEdit('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClientEdit('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -4110,9 +4148,12 @@ window.hideClientsListEdit = function () {
     }, 200);
 }
 
-window.selectClientEdit = function (nom, ice) {
+window.selectClientEdit = function (nom, ice, clientIf) {
     document.getElementById('editClientNom').value = nom;
     document.getElementById('editClientICE').value = ice;
+    if (document.getElementById('editClientIF')) {
+        document.getElementById('editClientIF').value = clientIf || '';
+    }
     const dropdown = document.getElementById('clientsDropdownEdit');
     if (dropdown) dropdown.style.display = 'none';
 }

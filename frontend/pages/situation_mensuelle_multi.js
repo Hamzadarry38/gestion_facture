@@ -1,6 +1,13 @@
 // Situation Mensuelle - Monthly Report Generator for MULTI TRAVAUX TETOUAN
 // This file handles the generation of monthly situation reports for clients
 
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatMulti(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 // Show Situation Mensuelle Modal
 window.showSituationMensuelleModalMulti = async function () {
     try {
@@ -171,8 +178,8 @@ window.showSituationMensuelleModalMulti = async function () {
             } else {
                 const searchTerm = query.toLowerCase().trim();
                 situationFilteredClientsMulti = clients.filter(client =>
-                    client.nom.toLowerCase().includes(searchTerm) ||
-                    client.ice.toLowerCase().includes(searchTerm)
+                    (client.nom || '').toLowerCase().includes(searchTerm) ||
+                    (client.ice || '').toLowerCase().includes(searchTerm)
                 );
             }
             displaySituationClientsListMulti();
@@ -381,12 +388,30 @@ function formatAmountMulti(amount) {
 }
 
 // Add header to PDF page
-function addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg) {
-    // Company Name - Left aligned, large
+function addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg, pdfText) {
+    // Add company logo from DOM (same approach as pdf_helpers_multi.js)
+    try {
+        const logoImg = document.querySelector('img[src*="multi.png"]') ||
+            document.querySelector('img[alt="Multi Company"]') ||
+            document.querySelector('img[data-asset*="multi"]');
+        if (logoImg && logoImg.src && logoImg.complete) {
+            const canvas = document.createElement('canvas');
+            canvas.width = logoImg.naturalWidth || 200;
+            canvas.height = logoImg.naturalHeight || 200;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(logoImg, 0, 0);
+            const imgData = canvas.toDataURL('image/png');
+            doc.addImage(imgData, 'PNG', 15, 8, 20, 20);
+        }
+    } catch (error) {
+        console.log('Logo not available for Mensuelle:', error.message);
+    }
+
+    // Company Name - Left aligned, shifted right for logo space
     doc.setFontSize(18);
     doc.setTextColor(...darkGrayColor);
     doc.setFont(undefined, 'bold');
-    doc.text('MULTI TRAVAUX TETOUAN', 15, 18);
+    doc.text((pdfText && pdfText.company_name) || 'MULTI TRAVAUX TETOUAN', 38, 18);
 
     // Document Type - Right aligned, underlined
     doc.setFontSize(18);
@@ -411,13 +436,13 @@ function addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor
     doc.rect(15, 38, 80, 6, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(8);
-    doc.text('Email: errbahiabderrahim@gmail.com', 17, 42);
+    doc.text('Email: ' + ((pdfText && pdfText.header_email) || 'errbahiabderrahim@gmail.com'), 17, 42);
 
     doc.setFillColor(...lightGrayBg);
     doc.rect(15, 44, 80, 6, 'F');
     doc.setTextColor(0, 0, 0);
     doc.setFontSize(7);
-    doc.text('AV 10 MAI IMM 04 APPART 01 A DROIT - TETOUAN , TETOUAN', 17, 48);
+    doc.text((pdfText && pdfText.header_address) || 'AV 10 MAI IMM 04 APPART 01 A DROIT - TETOUAN , TETOUAN', 17, 48);
 
     // Client Info - Right side with gray background (ONE BOX)
     doc.setFillColor(...darkGrayColor);
@@ -437,13 +462,13 @@ function addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor
 }
 
 // Add footer to PDF page
-function addFooterToPDFMulti(doc, pageNumber, totalPages) {
+function addFooterToPDFMulti(doc, pageNumber, totalPages, pdfText) {
     doc.setTextColor(0, 0, 0);
     doc.setFontSize(8.5);
     doc.setFont(undefined, 'normal');
-    doc.text('NIF 68717422 | TP 51001343 | RC 38633 | CNSS 6446237', 105, 282, { align: 'center' });
-    doc.text('ICE : 00380950500031', 105, 286, { align: 'center' });
-    doc.text('Tel: +212 661 307 323', 105, 289, { align: 'center' });
+    doc.text((pdfText && pdfText.footer_line1) || 'NIF 68717422 | TP 51001343 | RC 38633 | CNSS 6446237', 105, 282, { align: 'center' });
+    doc.text((pdfText && pdfText.footer_line2) || 'ICE : 003809505000031', 105, 286, { align: 'center' });
+    doc.text((pdfText && pdfText.footer_line3) || 'Tel: +212 661 307 323', 105, 289, { align: 'center' });
 }
 
 // Add page numbering
@@ -647,7 +672,7 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
         }
 
         let allInvoices = invoicesResult.data.filter(inv => {
-            const invDate = new Date(inv.document_date);
+            const invDate = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date);
             return inv.client_id == clientId &&
                 invDate.getMonth() + 1 === month &&
                 invDate.getFullYear() === year;
@@ -699,13 +724,13 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
         // Sort invoices
         allInvoices.sort((a, b) => {
             if (sortBy === 'date_asc') {
-                const dateCompare = new Date(a.document_date) - new Date(b.document_date);
+                const dateCompare = (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
                 if (dateCompare !== 0) return dateCompare;
                 const numA = parseInt((a.document_numero || a.document_numero_devis || '0').replace(/\D/g, '')) || 0;
                 const numB = parseInt((b.document_numero || b.document_numero_devis || '0').replace(/\D/g, '')) || 0;
                 return numA - numB;
             } else if (sortBy === 'date_desc') {
-                const dateCompare = new Date(b.document_date) - new Date(a.document_date);
+                const dateCompare = (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date);
                 if (dateCompare !== 0) return dateCompare;
                 const numA = parseInt((a.document_numero || a.document_numero_devis || '0').replace(/\D/g, '')) || 0;
                 const numB = parseInt((b.document_numero || b.document_numero_devis || '0').replace(/\D/g, '')) || 0;
@@ -713,23 +738,23 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
             } else if (sortBy === 'amount_asc') {
                 const amountCompare = (parseFloat(a.total_ht) || 0) - (parseFloat(b.total_ht) || 0);
                 if (amountCompare !== 0) return amountCompare;
-                return new Date(a.document_date) - new Date(b.document_date);
+                return (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
             } else if (sortBy === 'amount_desc') {
                 const amountCompare = (parseFloat(b.total_ht) || 0) - (parseFloat(a.total_ht) || 0);
                 if (amountCompare !== 0) return amountCompare;
-                return new Date(b.document_date) - new Date(a.document_date);
+                return (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date);
             } else if (sortBy === 'numero_asc') {
                 const numA = parseInt((a.document_numero || a.document_numero_devis || '0').replace(/\D/g, '')) || 0;
                 const numB = parseInt((b.document_numero || b.document_numero_devis || '0').replace(/\D/g, '')) || 0;
                 const numCompare = numA - numB;
                 if (numCompare !== 0) return numCompare;
-                return new Date(a.document_date) - new Date(b.document_date);
+                return (window.safeParseDate||function(d){return new Date(d)})(a.document_date) - (window.safeParseDate||function(d){return new Date(d)})(b.document_date);
             } else if (sortBy === 'numero_desc') {
                 const numA = parseInt((a.document_numero || a.document_numero_devis || '0').replace(/\D/g, '')) || 0;
                 const numB = parseInt((b.document_numero || b.document_numero_devis || '0').replace(/\D/g, '')) || 0;
                 const numCompare = numB - numA;
                 if (numCompare !== 0) return numCompare;
-                return new Date(b.document_date) - new Date(a.document_date);
+                return (window.safeParseDate||function(d){return new Date(d)})(b.document_date) - (window.safeParseDate||function(d){return new Date(d)})(a.document_date);
             }
             return 0;
         });
@@ -748,6 +773,9 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('MULTI');
+
         const darkGrayColor = [96, 125, 139]; // #607D8B
         const lightGrayBg = [236, 239, 241]; // #ECEFF1
 
@@ -758,7 +786,7 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
         const pages = [];
 
         // Add first page header
-        addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg);
+        addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg, pdfText);
 
         // Table Header - Gray background
         const startY = 60;
@@ -812,7 +840,7 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
             if (currentY + rowHeight > 220) {
                 pages.push(pageNumber);
                 doc.addPage();
-                addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg);
+                addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg, pdfText);
                 pageNumber++;
 
                 // Re-draw table header on new page
@@ -874,7 +902,7 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
 
             // DATE column
             doc.setFontSize(8);
-            doc.text(new Date(inv.document_date).toLocaleDateString('fr-FR'), 115, currentY + 3);
+            doc.text((window.safeParseDate||function(d){return new Date(d)})(inv.document_date).toLocaleDateString('fr-FR'), 115, currentY + 3);
 
             // PRIX TOTAL HT column
             doc.setFontSize(7.5);
@@ -891,7 +919,7 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
             pages.push(pageNumber);
             pageNumber++;
             doc.addPage();
-            addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg);
+            addHeaderToPDFMulti(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg, pdfText);
         }
 
         // Calculate amount in words from totalTTC
@@ -913,7 +941,7 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
         doc.setTextColor(0, 0, 0);
         doc.setFont(undefined, 'normal');
         doc.setFontSize(8);
-        doc.text('ATTIJARI WAFA BANQ', 17, fixedBottomY + 10);
+        doc.text('ATTIJARI WAFA BANK', 17, fixedBottomY + 10);
         doc.text('RIB : 007 720 0005979000000953 03', 17, fixedBottomY + 15);
 
         // Totals - Right side with gray background (same Y position)
@@ -972,7 +1000,7 @@ window.generateSituationMensuelleMulti = async function (clientId, month, year, 
 
         for (let i = 0; i < totalPages; i++) {
             doc.setPage(i + 1);
-            addFooterToPDFMulti(doc, i + 1, totalPages);
+            addFooterToPDFMulti(doc, i + 1, totalPages, pdfText);
         }
 
         // Save PDF
@@ -1084,7 +1112,7 @@ async function showInvoiceSelectionModalMulti(clientId, month, year, preSelected
 
         // Filter invoices by client, month, and year
         const allInvoices = result.data.filter(inv => {
-            const invDate = new Date(inv.document_date);
+            const invDate = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date);
             const invMonth = invDate.getMonth() + 1;
             const invYear = invDate.getFullYear();
             return inv.client_id == clientId && invMonth === month && invYear === year;
@@ -1102,7 +1130,7 @@ async function showInvoiceSelectionModalMulti(clientId, month, year, preSelected
                 const isSelected = selectedInvoices.includes(inv.id);
                 const docType = inv.document_type === 'devis' ? 'Devis' : inv.document_type === 'situation' ? 'Situation' : 'Facture';
                 const docNum = inv.document_numero || inv.document_numero_devis || 'N/A';
-                const date = new Date(inv.document_date).toLocaleDateString('fr-FR');
+                const date = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).toLocaleDateString('fr-FR');
                 const amount = parseFloat(inv.total_ttc || 0).toFixed(2);
 
                 return `
@@ -1549,7 +1577,7 @@ async function showAddManualInvoiceModalMulti(existingInvoices = []) {
     document.body.appendChild(overlay);
 
     // Set today's date as default
-    const today = new Date().toISOString().split('T')[0];
+    const today = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
     document.getElementById('manualInvoiceDate').value = today;
 
     // Update numero when type changes
@@ -1641,7 +1669,7 @@ async function showAddManualInvoiceModalMulti(existingInvoices = []) {
                 <div style="padding:0.75rem;background:#3e3e42;border-radius:6px;display:flex;justify-content:space-between;align-items:center;">
                     <div style="flex:1;">
                         <div style="color:#fff;font-weight:600;">${p.name}</div>
-                        <div style="color:#999;font-size:0.85rem;">${p.quantity} × ${parseFloat(p.price).toFixed(2)} DH = ${(p.quantity * p.price).toFixed(2)} DH</div>
+                        <div style="color:#999;font-size:0.85rem;">${p.quantity} × ${smartFormatMulti(parseFloat(p.price))} DH = ${smartFormatMulti(p.quantity * p.price)} DH</div>
                     </div>
                     <button onclick="removeProduct(${index})" style="padding:0.5rem;background:#f44336;color:#fff;border:none;border-radius:4px;cursor:pointer;">✗</button>
                 </div>
@@ -1995,7 +2023,7 @@ function showAddProductModal(productsArray, renderCallback) {
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.5rem;">
             <div>
                 <label style="display:block;color:#4caf50;margin-bottom:0.5rem;font-weight:600;">Prix unitaire HT *</label>
-                <input type="number" id="productPrice" placeholder="0.00" step="0.01" min="0" style="width:100%;padding:0.75rem;background:#2d2d30;border:2px solid #3e3e42;border-radius:8px;color:#fff;font-size:1rem;">
+                <input type="number" id="productPrice" placeholder="0.00" step="any" min="0" style="width:100%;padding:0.75rem;background:#2d2d30;border:2px solid #3e3e42;border-radius:8px;color:#fff;font-size:1rem;">
             </div>
             <div>
                 <label style="display:block;color:#4caf50;margin-bottom:0.5rem;font-weight:600;">Quantité *</label>

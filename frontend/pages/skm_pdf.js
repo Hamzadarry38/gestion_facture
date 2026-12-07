@@ -1,6 +1,17 @@
 // SKM PDF Generator - Professional design for SKM company
 // This file handles PDF generation with SKM branding and custom features
 
+// Dynamic decimal formatting for PDF - preserves comma separator and thousands spaces
+function smartFormatForPDF(number) {
+    if (number === null || number === undefined) return '0';
+    const num = parseFloat(number);
+    if (isNaN(num)) return '0';
+    const smart = parseFloat(num.toFixed(10)).toString();
+    const parts = smart.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return parts.length > 1 ? parts[0] + ',' + parts[1] : parts[0];
+}
+
 // Main function to download SKM Devis PDF
 window.downloadSKMDevisPDF = async function (invoiceId) {
     try {
@@ -93,7 +104,7 @@ window.downloadSKMDevisPDF = async function (invoiceId) {
         await generateSKMPDF(doc, customizedInvoice);
 
         // Save the PDF
-        const fileName = `SKM_Devis_${customizedInvoice.document_numero_devis}_${new Date().toISOString().slice(0, 10)}.pdf`;
+        const fileName = `SKM_Devis_${customizedInvoice.document_numero_devis}_${window.todayDateString ? window.todayDateString() : new Date().toISOString().slice(0, 10)}.pdf`;
         doc.save(fileName);
 
         console.log('✅ SKM PDF generated successfully:', fileName);
@@ -137,7 +148,7 @@ async function showSimpleSKMModal(invoice) {
                         <label style="display: block; margin-bottom: 0.5rem; color: #e0e0e0; font-weight: 600;">
                             Date personnalisée :
                         </label>
-                        <input type="date" id="dateInput" value="${new Date().toISOString().slice(0, 10)}"
+                        <input type="date" id="dateInput" value="${window.todayDateString ? window.todayDateString() : new Date().toISOString().slice(0, 10)}"
                                style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 1px solid #3e3e42; border-radius: 6px; color: #fff; font-size: 1rem;">
                     </div>
                     <div>
@@ -294,7 +305,7 @@ async function generateSKMPDF(doc, invoice) {
 
         // Function to add client info section
         const addClientInfo = () => {
-            const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+            const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
             // Client info box
             doc.setFillColor(...colors.lightGray);
@@ -402,8 +413,8 @@ async function generateSKMPDF(doc, invoice) {
             const rowData = [
                 product.designation,
                 product.quantite.toString(),
-                formatNumberForPDF(product.prix_unitaire_ht) + ' DH',
-                formatNumberForPDF(product.total_ht) + ' DH'
+                smartFormatForPDF(product.prix_unitaire_ht) + ' DH',
+                smartFormatForPDF(product.total_ht) + ' DH'
             ];
 
             rowData.forEach((data, colIndex) => {

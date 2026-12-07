@@ -1,4 +1,12 @@
 // Simple Edit Invoice Page - MRY Company (No Extra Features)
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatSimpleMRY(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 function EditInvoiceSimpleMRYPage() {
     return `
         <div class="desktop-app">
@@ -40,7 +48,7 @@ function EditInvoiceSimpleMRYPage() {
                             <h2>📦 Informations du client</h2>
                         </div>
                         <div class="section-body">
-                            <div class="form-row">
+                            <div class="form-row" style="grid-template-columns: 2fr 1fr 1fr;">
                                 <div class="form-field" style="position: relative;">
                                     <label>Nom du client <span class="required">*</span></label>
                                     <input type="text" id="editClientNomSimpleMRY" placeholder="Rechercher ou saisir un client" 
@@ -51,6 +59,10 @@ function EditInvoiceSimpleMRYPage() {
                                 <div class="form-field">
                                     <label>N° ICE</label>
                                     <input type="text" id="editClientICESimpleMRY" placeholder="Numéro ICE (optionnel)">
+                                </div>
+                                <div class="form-field">
+                                    <label>IF</label>
+                                    <input type="text" id="editClientIFSimpleMRY" placeholder="Identifiant Fiscal (chiffres uniquement)" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                                 </div>
                             </div>
                         </div>
@@ -186,11 +198,12 @@ async function loadInvoiceDataSimpleMRY(invoiceId) {
         // Fill client info
         document.getElementById('editClientNomSimpleMRY').value = invoice.client_nom;
         document.getElementById('editClientICESimpleMRY').value = invoice.client_ice;
+        document.getElementById('editClientIFSimpleMRY').value = invoice.client_if || '';
 
         // Fill document info
         const docTypeDisplay = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
         document.getElementById('editDocumentTypeSimpleMRY').value = docTypeDisplay;
-        document.getElementById('editDocumentDateSimpleMRY').value = invoice.document_date ? invoice.document_date.split('T')[0] : '';
+        document.getElementById('editDocumentDateSimpleMRY').value = window.safeDateString ? window.safeDateString(invoice.document_date) : (invoice.document_date ? invoice.document_date.split('T')[0] : '');
 
         // Fill document number
         const docNumero = invoice.document_type === 'facture' ? invoice.document_numero : invoice.document_numero_devis;
@@ -246,12 +259,12 @@ window.addProductRowEditSimpleMRY = function (productData = null) {
                    onkeydown="handleArrowNavigationEditSimpleMRY(event, '${rowId}', 1)">
         </td>
         <td>
-            <input type="number" class="product-price" step="0.01" placeholder="0.00" value="${productData ? productData.prix_unitaire_ht : ''}"
+            <input type="number" class="product-price" step="any" placeholder="0.00" value="${productData ? smartFormatSimpleMRY(parseFloat(productData.prix_unitaire_ht)) : ''}"
                    onchange="calculateRowTotalEditSimpleMRY('${rowId}')" onblur="calculateRowTotalEditSimpleMRY('${rowId}')"
                    onkeydown="handleArrowNavigationEditSimpleMRY(event, '${rowId}', 2)">
         </td>
         <td>
-            <span class="product-total">${productData ? Number(productData.total_ht || 0).toFixed(2) : '0.00'} DH</span>
+            <span class="product-total">${productData ? smartFormatSimpleMRY(Number(productData.total_ht || 0)) : '0'} DH</span>
         </td>
         <td>
             <button type="button" class="btn-delete" onclick="deleteProductRowEditSimpleMRY('${rowId}')">
@@ -287,7 +300,7 @@ window.calculateRowTotalEditSimpleMRY = function (rowId) {
     let qty = parseFloat(quantity) || 0;
     const total = qty * price;
 
-    row.querySelector('.product-total').textContent = total.toFixed(2) + ' DH';
+    row.querySelector('.product-total').textContent = smartFormatSimpleMRY(total) + ' DH';
     calculateTotalsEditSimpleMRY();
 }
 
@@ -419,8 +432,8 @@ window.searchClientsEditSimpleMRY = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClientsEditSimpleMRY = allClientsEditSimpleMRY.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
     displayClientsListEditSimpleMRY();
@@ -438,7 +451,7 @@ function displayClientsListEditSimpleMRY() {
 
     dropdown.innerHTML = filteredClientsEditSimpleMRY.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClientEditSimpleMRY('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClientEditSimpleMRY('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -461,9 +474,10 @@ window.hideClientsListEditSimpleMRY = function () {
     }, 200);
 }
 
-window.selectClientEditSimpleMRY = function (nom, ice) {
+window.selectClientEditSimpleMRY = function (nom, ice, clientIf) {
     document.getElementById('editClientNomSimpleMRY').value = nom;
     document.getElementById('editClientICESimpleMRY').value = ice;
+    document.getElementById('editClientIFSimpleMRY').value = clientIf || '';
     const dropdown = document.getElementById('clientsDropdownEditSimpleMRY');
     if (dropdown) dropdown.style.display = 'none';
 }
@@ -487,7 +501,8 @@ async function handleEditInvoiceSubmitSimpleMRY(e) {
         const formData = {
             client: {
                 nom: document.getElementById('editClientNomSimpleMRY').value,
-                ICE: document.getElementById('editClientICESimpleMRY').value
+                ICE: document.getElementById('editClientICESimpleMRY').value,
+                IF: document.getElementById('editClientIFSimpleMRY')?.value || ''
             },
             document: {
                 type: currentDocumentTypeSimpleMRY,

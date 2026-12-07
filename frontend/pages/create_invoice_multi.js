@@ -42,7 +42,7 @@ function CreateInvoiceMultiPage() {
                             <h2>📦 Informations du client</h2>
                         </div>
                         <div class="section-body">
-                            <div class="form-row">
+                            <div class="form-row" style="grid-template-columns: 2fr 1fr 1fr;">
                                 <div class="form-field" style="position: relative;">
                                     <label>Nom du client <span class="required">*</span></label>
                                     <input type="text" id="clientNomMulti" placeholder="Rechercher ou saisir un client" 
@@ -53,6 +53,10 @@ function CreateInvoiceMultiPage() {
                                 <div class="form-field">
                                     <label>N° ICE</label>
                                     <input type="text" id="clientICEMulti" placeholder="Numéro ICE (optionnel)">
+                                </div>
+                                <div class="form-field">
+                                    <label>IF</label>
+                                    <input type="text" id="clientIFMulti" placeholder="Identifiant Fiscal (chiffres uniquement)" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                                 </div>
                             </div>
                         </div>
@@ -102,22 +106,28 @@ function CreateInvoiceMultiPage() {
 
                     <!-- Section 4: Products -->
                     <div class="invoice-section">
-                        <div class="section-header">
+                        <div class="section-header" style="display: flex; justify-content: space-between; align-items: center;">
                             <h2>📊 Produits et services</h2>
-                            <button type="button" class="add-product-btn" onclick="addProductRowMulti()">
-                                <span>+ Ajouter un produit</span>
-                            </button>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <button type="button" id="toggleDragCreateMulti" onclick="toggleDragModeCreateMulti()" title="Activer/Désactiver le glisser-déposer" style="background:#3e3e42; border:1px solid #555; color:#aaa; border-radius:6px; cursor:pointer; padding:0.4rem 0.8rem; font-size:0.85rem; display:flex; align-items:center; gap:0.4rem;">
+                                    <span>⋮⋮</span><span id="toggleDragLabelCreateMulti">Réorganiser: OFF</span>
+                                </button>
+                                <button type="button" class="add-product-btn" onclick="addProductRowMulti()">
+                                    <span>+ Ajouter un produit</span>
+                                </button>
+                            </div>
                         </div>
                         <div class="section-body">
                             <div class="products-table-container">
                                 <table class="products-table">
                                     <thead>
                                         <tr>
-                                            <th>Désignation</th>
-                                            <th>Quantité</th>
-                                            <th>Prix unitaire HT</th>
-                                            <th>Total HT</th>
-                                            <th>Actions</th>
+                                            <th style="width: 20px; padding: 0.5rem 0.25rem;"></th>
+                                            <th style="width: 50%;">Désignation</th>
+                                            <th style="width: 120px;">Quantité</th>
+                                            <th style="width: 140px;">Prix unitaire HT</th>
+                                            <th style="width: 120px;">Total HT</th>
+                                            <th style="width: 60px;">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody id="productsTableBodyMulti">
@@ -151,14 +161,43 @@ function CreateInvoiceMultiPage() {
                         </div>
                     </div>
 
-                    <!-- Section 5: Notes -->
+                    <!-- Section 5: Notes & Options -->
                     <div class="invoice-section">
                         <div class="section-header">
-                            <h2>📝 Notes</h2>
+                            <h2>📝 Notes & Options</h2>
                         </div>
                         <div class="section-body">
+                            <!-- Featured & Private Notes - Admin Only -->
+                            <div id="adminFieldsMulti" style="display: none;">
+                                <!-- Featured Checkbox -->
+                                <div class="form-field" style="margin-bottom: 1.5rem;">
+                                    <label style="display: flex; align-items: center; cursor: pointer; user-select: none;">
+                                        <input type="checkbox" id="invoiceFeaturedMulti" 
+                                               style="width: 20px; height: 20px; margin-right: 0.75rem; cursor: pointer; accent-color: #ffa726;">
+                                        <span style="font-size: 1rem; font-weight: 600;">
+                                            ⭐ Marquer comme facture importante/prioritaire
+                                        </span>
+                                    </label>
+                                    <small style="color: #999; font-size: 0.85rem; display: block; margin-top: 0.5rem; margin-left: 2rem;">
+                                        Les factures marquées peuvent être filtrées dans la liste des factures.
+                                    </small>
+                                </div>
+
+                                <!-- Private Notes (Internal Only) -->
+                                <div class="form-field" style="margin-bottom: 1.5rem;">
+                                    <label>📋 Notes privées (usage interne uniquement)</label>
+                                    <textarea id="invoicePrivateNotesMulti" rows="3" 
+                                              placeholder="Notes internes pour identifier ou classer cette facture (ne s'affichent PAS dans le PDF)..."
+                                              style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 2px solid #3e3e42; border-radius: 8px; color: #fff; font-size: 0.95rem; resize: vertical; font-family: inherit;"></textarea>
+                                    <small style="color: #ff9800; font-size: 0.85rem; display: block; margin-top: 0.5rem;">
+                                        ⚠️ Ces notes sont privées et ne seront JAMAIS affichées dans le PDF généré.
+                                    </small>
+                                </div>
+                            </div>
+
+                            <!-- Public Notes (Shown in PDF) -->
                             <div class="form-field">
-                                <label>Notes supplémentaires (optionnel)</label>
+                                <label>📄 Notes pour le PDF (optionnel)</label>
                                 <textarea id="invoiceNotesMulti" rows="4" 
                                           placeholder="Ajoutez des notes ou remarques concernant cette facture..."
                                           style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 2px solid #3e3e42; border-radius: 8px; color: #fff; font-size: 0.95rem; resize: vertical; font-family: inherit;"></textarea>

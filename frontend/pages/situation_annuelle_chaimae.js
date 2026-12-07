@@ -138,8 +138,8 @@ window.showSituationAnnuelleModalChaimae = async function () {
             } else {
                 const searchTerm = query.toLowerCase().trim();
                 filteredClients = clients.filter(client =>
-                    client.nom.toLowerCase().includes(searchTerm) ||
-                    client.ice.toLowerCase().includes(searchTerm)
+                    (client.nom || '').toLowerCase().includes(searchTerm) ||
+                    (client.ice || '').toLowerCase().includes(searchTerm)
                 );
             }
             displaySituationAnnuelleClientsListChaimae();
@@ -247,7 +247,7 @@ window.generateSituationAnnuelleChaimae = async function (clientId, year, select
 
         // Filter invoices for the selected year and client
         const yearInvoices = invoicesResult.data.filter(inv => {
-            const invDate = new Date(inv.document_date);
+            const invDate = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date);
             return inv.client_id == clientId && invDate.getFullYear() === year;
         });
 
@@ -266,7 +266,7 @@ window.generateSituationAnnuelleChaimae = async function (clientId, year, select
 
         for (const m of selectedMonths.sort((a, b) => a - b)) {
             const monthInvoices = yearInvoices.filter(inv => {
-                const d = new Date(inv.document_date);
+                const d = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date);
                 const invType = (inv.document_type || '').toLowerCase();
 
                 const isMonthMatch = d.getMonth() + 1 === m;
@@ -334,6 +334,9 @@ window.generateSituationAnnuelleChaimae = async function (clientId, year, select
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('CHAIMAE');
+
         // Chaimae specific colors
         const purpleColor = [33, 97, 140]; // MRY Blue
         const orangeColor = [255, 152, 0]; // #ff9800
@@ -368,7 +371,7 @@ window.generateSituationAnnuelleChaimae = async function (clientId, year, select
             dateRangeStr = `${year}`;
         }
 
-        addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, orangeColor);
+        const titleLines = addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, orangeColor, pdfText);
 
         // Dynamic Column Positioning
         const startX = 35; // Move left to give more space
@@ -386,8 +389,8 @@ window.generateSituationAnnuelleChaimae = async function (clientId, year, select
             col.x = startX + (columnWidth * index) + (columnWidth / 2);
         });
 
-        // Table Header
-        const startY = 90; // Moved down from 85 to accommodate long month lists
+        // Table Header - dynamic startY based on number of title lines
+        const startY = 82 + (titleLines || 1) * 7 + 4;
         doc.setFillColor(...purpleColor);
         doc.rect(14, startY, 182, 10, 'F');
 
@@ -413,7 +416,7 @@ window.generateSituationAnnuelleChaimae = async function (clientId, year, select
             if (currentY > 250) {
                 doc.addPage();
                 pageNumber++;
-                addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, orangeColor);
+                addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, orangeColor, pdfText);
 
                 // Re-draw table header
                 doc.setFillColor(...purpleColor);
@@ -457,7 +460,7 @@ window.generateSituationAnnuelleChaimae = async function (clientId, year, select
         if (currentY > 230) {
             doc.addPage();
             pageNumber++;
-            addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, orangeColor);
+            addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, orangeColor, pdfText);
             currentY = 100;
         }
 
@@ -488,7 +491,7 @@ window.generateSituationAnnuelleChaimae = async function (clientId, year, select
         const totalPages = doc.internal.getNumberOfPages();
         for (let i = 1; i <= totalPages; i++) {
             doc.setPage(i);
-            addFooterToPDFAnnuelleChaimae(doc, i, totalPages);
+            addFooterToPDFAnnuelleChaimae(doc, i, totalPages, pdfText);
         }
 
         // Save
@@ -514,7 +517,7 @@ function formatAmountChaimae(amount) {
 }
 
 // Header Function (Updated with new details)
-function addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, orangeColor) {
+function addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, orangeColor, pdfText) {
     // Logo
     try {
         const logoImg = document.querySelector('img[src*="chaimae.png"]') ||
@@ -531,14 +534,14 @@ function addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, o
     doc.setFontSize(18);
     doc.setTextColor(...purpleColor);
     doc.setFont(undefined, 'bold');
-    doc.text('CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
+    doc.text((pdfText && pdfText.company_name) || 'CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
 
     doc.setFontSize(10);
     doc.setFont(undefined, 'normal');
     doc.setTextColor(0, 0, 0);
-    doc.text('Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
-    doc.text('RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
-    doc.text('ICE : 001544861000014', 105, 37, { align: 'center' });
+    doc.text((pdfText && pdfText.header_line1) || 'Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
+    doc.text((pdfText && pdfText.header_line2) || 'RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
+    doc.text((pdfText && pdfText.header_line3) || 'ICE : 001544861000014', 105, 37, { align: 'center' });
 
     // Client Info
     doc.setFontSize(11);
@@ -573,14 +576,14 @@ function addHeaderToPDFAnnuelleChaimae(doc, client, dateRangeStr, purpleColor, o
 }
 
 // Footer Function (New)
-function addFooterToPDFAnnuelleChaimae(doc, pageNumber, totalPages) {
+function addFooterToPDFAnnuelleChaimae(doc, pageNumber, totalPages, pdfText) {
     doc.setTextColor(0, 0, 0);
     doc.setFontSize(7);
     doc.setFont(undefined, 'normal');
-    doc.text('RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANQ', 15, 275);
-    doc.text('Email: errbahiabderrahim@gmail.com', 15, 279);
-    doc.text('ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
-    doc.text('Tel: +212 661 307 323', 15, 287);
+    doc.text((pdfText && pdfText.footer_line1) || 'RIB : 007 720 00 05979000000368 12  ATTIJARI WAFA BANK', 15, 275);
+    doc.text((pdfText && pdfText.footer_line2) || 'Email: errbahiabderrahim@gmail.com', 15, 279);
+    doc.text((pdfText && pdfText.footer_line3) || 'ADRESSE: LOT ALBAHR AV TETOUAN N94 GARAGE 2 M\'DIQ', 15, 283);
+    doc.text((pdfText && pdfText.footer_line4) || 'Tel: +212 661 307 323', 15, 287);
 
     // Page numbering
     if (pageNumber && totalPages) {
@@ -813,7 +816,7 @@ window.generateSituationAnnuelleClientsChaimae = async function (clientIds, year
 
         // Filter invoices for the selected year and SELECTED CLIENTS and MONTHS
         const yearInvoices = invoicesResult.data.filter(inv => {
-            const invDate = new Date(inv.document_date);
+            const invDate = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date);
             const month = invDate.getMonth() + 1;
             return clientIds.includes(String(inv.client_id)) &&
                 invDate.getFullYear() === year &&
@@ -876,9 +879,7 @@ window.generateSituationAnnuelleClientsChaimae = async function (clientIds, year
 
                 clientsData.push({
                     clientName: clientName.toUpperCase(),
-                    facturesCount,
-                    devisCount,
-                    blCount,
+                    nbDocs: facturesCount + devisCount + blCount,
                     totalHT: clientTotalHT,
                     totalTTC: clientTotalTTC
                 });
@@ -900,8 +901,11 @@ window.generateSituationAnnuelleClientsChaimae = async function (clientIds, year
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
-        const blueColor = [33, 97, 140]; // MRY Blue
-        const greenColor = [16, 172, 132]; // MRY Green
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('CHAIMAE');
+
+        const blueColor = [33, 97, 140];   // MRY Blue (table header color)
+        const greenColor = [16, 172, 132]; // MRY Green (accent/text color)
 
         // Generate Title String
         const monthNamesUpper = ['', 'JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'];
@@ -949,14 +953,14 @@ window.generateSituationAnnuelleClientsChaimae = async function (clientIds, year
             doc.setFontSize(18);
             doc.setTextColor(...blueColor);
             doc.setFont(undefined, 'bold');
-            doc.text('CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
+            doc.text((pdfText && pdfText.company_name) || 'CHAIMAE ERRBAHI MDIQ sarl (AU)', 105, 20, { align: 'center' });
 
             doc.setFontSize(10);
             doc.setFont(undefined, 'normal');
             doc.setTextColor(0, 0, 0);
-            doc.text('Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
-            doc.text('RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
-            doc.text('ICE : 001544861000014', 105, 37, { align: 'center' });
+            doc.text((pdfText && pdfText.header_line1) || 'Patente N° 52003366 - NIF : 40190505', 105, 27, { align: 'center' });
+            doc.text((pdfText && pdfText.header_line2) || 'RC N° : 10487 - CNSS : 8721591', 105, 32, { align: 'center' });
+            doc.text((pdfText && pdfText.header_line3) || 'ICE : 001544861000014', 105, 37, { align: 'center' });
 
             // Client Info
             doc.setFontSize(11);
@@ -993,24 +997,8 @@ window.generateSituationAnnuelleClientsChaimae = async function (clientIds, year
 
         const titleLinesCount = await addGlobalHeaderChaimae(doc, finalClientLabel, dateRangeStr);
 
-        // Dynamic Column Positioning
-        const startX = 65; // Increased to avoid overlap
-        const endX = 135;
-        const totalWidth = endX - startX;
-
-        let activeColumns = [];
-        if (includeFacture) activeColumns.push({ label: 'Nbr FACTURES', key: 'facturesCount' });
-        if (includeDevis) activeColumns.push({ label: 'Nbr DEVIS', key: 'devisCount' });
-        if (includeBL) activeColumns.push({ label: 'Nbr BL', key: 'blCount' });
-
-        const columnWidth = totalWidth / activeColumns.length;
-
-        activeColumns.forEach((col, index) => {
-            col.x = startX + (columnWidth * index) + (columnWidth / 2);
-        });
-
-        // Table Header
-        const startY = 90 + (titleLinesCount > 1 ? (titleLinesCount - 1) * 7 : 0);
+        // Table Header - dynamic startY based on number of title lines
+        const startY = 82 + (titleLinesCount || 1) * 7 + 4;
         doc.setFillColor(...blueColor);
         doc.rect(14, startY, 182, 10, 'F');
 
@@ -1018,12 +1006,8 @@ window.generateSituationAnnuelleClientsChaimae = async function (clientIds, year
         doc.setFontSize(9);
         doc.setFont(undefined, 'bold');
         doc.text('CLIENT', 20, startY + 6.5);
-
-        activeColumns.forEach(col => {
-            doc.text(col.label, col.x, startY + 6.5, { align: 'center' });
-        });
-
-        doc.text('TOTAL H.T', 160, startY + 6.5, { align: 'right' });
+        doc.text('NB DOCS', 110, startY + 6.5, { align: 'center' });
+        doc.text('TOTAL H.T', 155, startY + 6.5, { align: 'right' });
         doc.text('TOTAL T.T.C', 190, startY + 6.5, { align: 'right' });
 
         // Table Content
@@ -1043,10 +1027,8 @@ window.generateSituationAnnuelleClientsChaimae = async function (clientIds, year
                 doc.setFontSize(9);
                 doc.setFont(undefined, 'bold');
                 doc.text('CLIENT', 20, tableStartY + 6.5);
-                activeColumns.forEach(col => {
-                    doc.text(col.label, col.x, tableStartY + 6.5, { align: 'center' });
-                });
-                doc.text('TOTAL H.T', 160, tableStartY + 6.5, { align: 'right' });
+                doc.text('NB DOCS', 110, tableStartY + 6.5, { align: 'center' });
+                doc.text('TOTAL H.T', 155, tableStartY + 6.5, { align: 'right' });
                 doc.text('TOTAL T.T.C', 190, tableStartY + 6.5, { align: 'right' });
                 currentY = tableStartY + 10;
             }
@@ -1058,12 +1040,8 @@ window.generateSituationAnnuelleClientsChaimae = async function (clientIds, year
 
             doc.setTextColor(0, 0, 0);
             doc.text(row.clientName, 20, currentY + 5.5);
-
-            activeColumns.forEach(col => {
-                doc.text(row[col.key].toString(), col.x, currentY + 5.5, { align: 'center' });
-            });
-
-            doc.text(formatAmountChaimae(row.totalHT), 160, currentY + 5.5, { align: 'right' });
+            doc.text(row.nbDocs.toString(), 110, currentY + 5.5, { align: 'center' });
+            doc.text(formatAmountChaimae(row.totalHT), 155, currentY + 5.5, { align: 'right' });
             doc.text(formatAmountChaimae(row.totalTTC), 190, currentY + 5.5, { align: 'right' });
 
             currentY += 8;
@@ -1094,7 +1072,7 @@ window.generateSituationAnnuelleClientsChaimae = async function (clientIds, year
         const totalPagesInGlobal = doc.internal.getNumberOfPages();
         for (let i = 1; i <= totalPagesInGlobal; i++) {
             doc.setPage(i);
-            addFooterToPDFAnnuelleChaimae(doc, i, totalPagesInGlobal);
+            addFooterToPDFAnnuelleChaimae(doc, i, totalPagesInGlobal, pdfText);
         }
 
         // Save

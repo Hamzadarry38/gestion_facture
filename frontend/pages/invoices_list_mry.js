@@ -1,4 +1,12 @@
 // MRY Invoices List Page
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatListMRY(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 function InvoicesListMRYPage() {
     return `
         <div class="desktop-app">
@@ -70,7 +78,22 @@ function InvoicesListMRYPage() {
                                 </svg>
                                 <span>Globale</span>
                             </button>
+                            <button class="action-btn" onclick="showBulkPaymentModal('MRY')" style="background-color: #1976d2; color: white; border: none; font-weight: 600;">
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                                    <path d="M1 3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1H1zm7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/>
+                                    <path d="M0 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V5zm3 0a2 2 0 0 1-2 2v4a2 2 0 0 1 2 2h10a2 2 0 0 1 2-2V7a2 2 0 0 1-2-2H3z"/>
+                                </svg>
+                                <span>Payer Sélection</span>
+                            </button>
                             
+                            <button class="action-btn" onclick="exportExcelMRY()" style="background-color: #2e7d32; color: white; border: none; font-weight: 600;">
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                                    <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                                    <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                                </svg>
+                                <span>Excel</span>
+                            </button>
+
                             <button class="action-btn action-btn-primary" onclick="router.navigate('/create-invoice-mry')">
                                 <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                                     <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/>
@@ -78,7 +101,7 @@ function InvoicesListMRYPage() {
                                 <span>Nouvelle</span>
                             </button>
 
-                            
+
                             <button class="action-btn action-btn-secondary" onclick="router.navigate('/dashboard-mry')">
                                 <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                                     <path fill-rule="evenodd" d="M15 8a.5.5 0 0 0-.5-.5H2.707l3.147-3.146a.5.5 0 1 0-.708-.708l-4 4a.5.5 0 0 0 0 .708l4 4a.5.5 0 0 0 .708-.708L2.707 8.5H14.5A.5.5 0 0 0 15 8z"/>
@@ -103,52 +126,109 @@ function InvoicesListMRYPage() {
                         </div>
                         
                         <div class="filter-group">
-                            <label>📅 Année:</label>
-                            <select id="filterYear" onchange="filterInvoices()">
-                                <option value="">Toutes</option>
-                            </select>
-                        </div>
-                        
-                        <div class="filter-group">
                             <label>📆 Mois:</label>
-                            <select id="filterMonth" onchange="filterInvoices()">
-                                <option value="">Tous</option>
-                                <option value="01">Janvier</option>
-                                <option value="02">Février</option>
-                                <option value="03">Mars</option>
-                                <option value="04">Avril</option>
-                                <option value="05">Mai</option>
-                                <option value="06">Juin</option>
-                                <option value="07">Juillet</option>
-                                <option value="08">Août</option>
-                                <option value="09">Septembre</option>
-                                <option value="10">Octobre</option>
-                                <option value="11">Novembre</option>
-                                <option value="12">Décembre</option>
-                            </select>
+                            <div id="filterMonthMryHost"></div>
                         </div>
                         
                         <div class="filter-group">
                             <label>👤 Client:</label>
-                            <select id="filterClient" onchange="filterInvoices()">
-                                <option value="">Tous</option>
+                            <div id="filterClientMryHost"></div>
+                        </div>
+                        
+                        <div class="filter-group">
+                            <label>💳 Statut de paiement:</label>
+                            <div id="filterPaymentStatusMryHost"></div>
+                        </div>
+                        
+                        <div class="filter-group">
+                            <label>💰 Méthode de paiement:</label>
+                            <select id="filterPaymentMethod" onchange="filterInvoices()">
+                                <option value="">Toutes</option>
+                                <option value="Chèque">Chèque</option>
+                                <option value="LCN">LCN</option>
+                                <option value="Virement">Virement</option>
+                                <option value="PRL">PRL</option>
+                                <option value="Espèces">Espèces</option>
                             </select>
                         </div>
                         
-                        <div class="filter-group" style="grid-column: 1 / -1;">
-                            <label>🔍 Recherche avancée:</label>
-                            <div style="display: grid; grid-template-columns: 200px 1fr; gap: 0.5rem;">
-                                <select id="searchType" onchange="filterInvoices()" style="padding: 0.75rem; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 4px; color: #ffffff; font-size: 0.95rem;">
-                                    <option value="all">🔍 Tout</option>
-                                    <option value="numero">📄 N° Document</option>
-                                    <option value="order">📋 N° Order</option>
-                                    <option value="client">👤 Client</option>
-                                    <option value="ice">🏢 ICE</option>
-                                    <option value="product">📦 Produit</option>
-                                    <option value="price">💰 Prix</option>
-                                    <option value="total_ht">💵 Total H.T</option>
-                                    <option value="total">💵 Total TTC</option>
+                        <div class="filter-group" style="grid-column: span 2;">
+                            <label>📅 Date de Paiement:</label>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                <select id="filterPaymentTypeMRY" onchange="togglePaymentFilterMRY()" style="flex: 1; min-width: 120px;">
+                                    <option value="none">Toutes les dates</option>
+                                    <option value="month_year">Mois et Année</option>
+                                    <option value="year">Année uniquement</option>
+                                    <option value="exact">Date exacte</option>
+                                    <option value="range">Entre deux dates</option>
                                 </select>
+                                
+                                <input type="month" id="filterPaymentMonthYearMRY" onchange="filterInvoices()" style="display: none; flex: 1; min-width: 120px; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                
+                                <select id="filterPaymentYearOnlyMRY" onchange="filterInvoices()" style="display: none; flex: 1; min-width: 120px; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                </select>
+                                
+                                <input type="date" id="filterPaymentExactMRY" onchange="filterInvoices()" style="display: none; flex: 1; min-width: 120px; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                
+                                <div id="filterPaymentRangeMRY" style="display: none; flex: 2; min-width: 200px; gap: 0.5rem; align-items: center;">
+                                    <input type="date" id="filterPaymentStartMRY" onchange="filterInvoices()" style="flex: 1; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                    <span style="color: #888;">à</span>
+                                    <input type="date" id="filterPaymentEndMRY" onchange="filterInvoices()" style="flex: 1; background: #252526; color: #fff; border: 1px solid #3e3e42; border-radius: 4px; padding: 0.4rem;">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="filter-group" style="grid-column: 1 / -1;">
+                            <label style="display:block; color:#4caf50; font-weight:600; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:0.4rem;">🔍 Recherche avancée</label>
+                            <div style="display: grid; grid-template-columns: 250px 1fr; gap: 0.5rem;">
+                                <div style="position:relative;" id="searchTypeDropdownWrapperMry">
+                                    <div onclick="toggleSearchTypeDropdownMry()" id="searchTypeDropdownDisplayMry"
+                                        style="display:flex; align-items:center; justify-content:space-between; padding:0.45rem 0.7rem; background:#252526; border:1px solid #3e3e42; border-radius:6px; cursor:pointer; transition:all 0.15s; user-select:none;">
+                                        <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; flex:1; min-width:0;">
+                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="2.5" style="flex-shrink:0;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                                            <span id="searchTypeSelectedTextMry" style="color:#ccc; font-size:0.82rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Tous les champs</span>
+                                        </div>
+                                        <svg id="searchTypeDropdownArrowMry" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="2.5" style="flex-shrink:0; transition:transform 0.2s;"><polyline points="6 9 12 15 18 9"/></svg>
+                                    </div>
+                                    <div id="searchTypeDropdownMry" style="display:none; position:absolute; top:calc(100% + 3px); left:0; right:0; background:#252526; border:1px solid #3e3e42; border-radius:6px; z-index:9999; overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,0.5); max-height:300px; overflow-y:auto;">
+                                        <div onclick="toggleAllSearchTypesMry()" style="display:flex; align-items:center; gap:0.6rem; padding:0.55rem 0.7rem; cursor:pointer; background:#2a2a2e; border-bottom:2px solid #3e3e42; transition:background 0.12s;" onmouseover="this.style.background='#323235'" onmouseout="this.style.background='#2a2a2e'">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4caf50" stroke-width="2.5" style="flex-shrink:0;"><polyline points="20 6 9 17 4 12"/></svg>
+                                            <span id="searchTypeToggleAllTextMry" style="color:#4caf50; font-size:0.82rem; font-weight:600;">Sélectionner tout</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeMry('numero')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckNumeroMry" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">📄 N° Document</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeMry('order')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckOrderMry" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">📋 N° Order</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeMry('client')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckClientMry" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">👤 Client</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeMry('ice')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckIceMry" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">🏢 ICE</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeMry('product')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckProductMry" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">📦 Produit</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeMry('price')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckPriceMry" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">💰 Prix</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeMry('total_ht')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckTotalHtMry" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">💵 Total H.T</span>
+                                        </div>
+                                        <div onclick="toggleSearchTypeMry('total')" style="display:flex; align-items:center; gap:0.6rem; padding:0.45rem 0.7rem; cursor:pointer; border-top:1px solid #2a2a2a; transition:background 0.12s;" onmouseover="this.style.background='#2d2d30'" onmouseout="this.style.background='transparent'">
+                                            <span id="searchTypeCheckTotalMry" data-active="false" style="width:14px; height:14px; border-radius:3px; border:1.5px solid #555; display:inline-flex; align-items:center; justify-content:center; font-size:0.65rem; flex-shrink:0; transition:all 0.12s; color:#fff;"></span>
+                                            <span style="color:#d4d4d4; font-size:0.82rem;">💵 Total TTC</span>
+                                        </div>
+                                    </div>
+                                </div>
                                 <input type="text" id="searchInput" placeholder="Tapez votre recherche..." onkeyup="filterInvoices()" style="width: 100%; padding: 0.75rem; background: #1e1e1e; border: 1px solid #3e3e42; border-radius: 4px; color: #ffffff; font-size: 0.95rem;">
                             </div>
                         </div>
@@ -163,12 +243,13 @@ function InvoicesListMRYPage() {
                             </select>
                         </div>
 
+                        <!-- Creation Method Filter -->
                         <div class="filter-group">
-                            <label>🛠️ Méthode:</label>
+                            <label>🔧 Méthode de création:</label>
                             <select id="filterMethod" onchange="filterInvoices()">
                                 <option value="all">Tous</option>
-                                <option value="normal">Normal</option>
-                                <option value="converted">Conversion</option>
+                                <option value="normal">Créé normalement</option>
+                                <option value="converted">Converti</option>
                             </select>
                         </div>
 
@@ -182,6 +263,29 @@ function InvoicesListMRYPage() {
                             </select>
                         </div>
                         
+                        <!-- AR Status Filter -->
+                        <div class="filter-group">
+                            <label>🕒 Accusé de Réception:</label>
+                            <select id="filterArStatusMRY" onchange="filterInvoices()">
+                                <option value="all">Tous</option>
+                                <option value="">— (vide)</option>
+                                <option value="sans_accuse">Sans accusé</option>
+                                <option value="en_attente">En attente</option>
+                                <option value="accuse">Accusé</option>
+                                <option value="done">Done</option>
+                            </select>
+                        </div>
+                        
+                        <!-- Featured Filter - Admins Only -->
+                        <div class="filter-group" id="featuredFilterGroupMRY" style="display: none;">
+                            <label>⭐ Importance:</label>
+                            <select id="filterFeaturedMRY" onchange="filterInvoices()">
+                                <option value="all">Toutes</option>
+                                <option value="featured">⭐ Importantes</option>
+                                <option value="not_featured">Non importantes</option>
+                            </select>
+                        </div>
+
                         <!-- Status Filter (Seen/Unseen) - Admins Only -->
                         <div class="filter-group" id="statusFilterGroupMRY" style="display: none;">
                             <label>👁️ Statut:</label>
@@ -194,17 +298,6 @@ function InvoicesListMRYPage() {
                                 </select>
                                 <span id="unseenBadgeMRY" style="display: none; position: absolute; top: -8px; right: -8px; background: #f44336; color: white; border-radius: 50%; padding: 2px 6px; font-size: 10px; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">0</span>
                             </div>
-                        </div>
-                        
-                        <!-- AR Status Filter -->
-                        <div class="filter-group">
-                            <label>🕒 Accusé de Réception:</label>
-                            <select id="filterArStatusMRY" onchange="filterInvoices()">
-                                <option value="all">Tous</option>
-                                <option value="sans_accuse">Sans accusé</option>
-                                <option value="en_attente">En attente</option>
-                                <option value="accuse">Accusé</option>
-                            </select>
                         </div>
                         
                         <div class="filter-group">
@@ -290,6 +383,7 @@ function InvoicesListMRYPage() {
                                         Total TTC <span id="sortIconTotalTTCMry">⇅</span>
                                     </th>
                                     <th style="width: 140px; text-align: center;">Accusé R.</th>
+                                    <th style="width: 200px; text-align: center;">💳 Paiement</th>
                                     <th style="width: 50px; text-align: center;">P.J</th>
                                     <th>Actions</th>
                                 </tr>
@@ -440,7 +534,7 @@ function displayPendingInvoicesMRY(invoices) {
             <td><span class="badge badge-${inv.document_type}">${inv.document_type}</span></td>
             <td><strong>${inv.document_numero}</strong></td>
             <td>${inv.client_nom || '-'}</td>
-            <td>${new Date(inv.document_date).toLocaleDateString('fr-FR')}</td>
+            <td>${(window.safeParseDate ? window.safeParseDate(inv.document_date) : new Date(inv.document_date)).toLocaleDateString('fr-FR')}</td>
             <td><strong>${formatNumber(inv.total_ttc)}</strong> DH</td>
             <td><span style="color:#2196f3;">${inv.created_by_user_name || '-'}</span></td>
             <td style="text-align:center;">
@@ -470,6 +564,12 @@ window.toggleValidationQueueMRY = function () {
 };
 
 window.handleValidateInvoiceMRY = async function (id, status) {
+    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+    const isAdminViewer = currentUser.email === 'redouanerrebbahi99@gmail.com';
+    if (!isAdminViewer) {
+        window.notify?.error('Erreur', 'Action réservée à l\'admin', 3000);
+        return;
+    }
     const action = status === 'validated' ? 'valider' : 'rejeter';
     const confirmMessage = `Êtes-vous sûr de vouloir ${action} ce document ?`;
 
@@ -477,7 +577,8 @@ window.handleValidateInvoiceMRY = async function (id, status) {
 
     if (confirmed) {
         try {
-            const result = await window.electron.db.validateInvoice(id, status);
+            const currentUserVal = JSON.parse(localStorage.getItem('user') || '{}');
+            const result = await window.electron.db.validateInvoice(id, status, currentUserVal.email || '');
             if (result.success) {
                 // Update UI
                 loadPendingInvoicesMRY(); // Refresh pending
@@ -515,6 +616,12 @@ window.loadInvoices = async function () {
         statusFilterGroup.style.display = isSuperUserMRY ? 'block' : 'none';
     }
 
+    // Show/Hide Featured Filter based on admin status
+    const featuredFilterGroup = document.getElementById('featuredFilterGroupMRY');
+    if (featuredFilterGroup) {
+        featuredFilterGroup.style.display = isSuperUserMRY ? 'block' : 'none';
+    }
+
     if (!loadingSpinner || !tableBody || !emptyState) {
         console.error('❌ Required elements not found in DOM');
         return;
@@ -539,7 +646,7 @@ window.loadInvoices = async function () {
             if (selectedYear && selectedYear !== '') {
                 // Filter invoices by selected year
                 invoices = invoices.filter(inv => {
-                    const year = inv.year || new Date(inv.document_date).getFullYear();
+                    const year = inv.year || (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear();
                     return year.toString() === selectedYear;
                 });
                 console.log(`📊 [LOAD] Filtered to year ${selectedYear}:`, invoices.length, 'invoices');
@@ -577,7 +684,9 @@ window.loadInvoices = async function () {
                     type: inv.document_type,
                     numero: inv.document_numero,
                     numero_devis: inv.document_numero_devis,
-                    status: inv.validation_status
+                    status: inv.validation_status,
+                    document_date: inv.document_date,
+                    document_date_type: typeof inv.document_date
                 })));
             }
 
@@ -615,14 +724,19 @@ function displayInvoices(invoices) {
     const emptyState = document.getElementById('emptyState');
     const pagination = document.getElementById('pagination');
 
+    if (!tableBody) {
+        console.error('❌ invoicesTableBody element not found');
+        return;
+    }
+
     if (invoices.length === 0) {
         tableBody.innerHTML = '';
-        emptyState.style.display = 'flex';
+        if (emptyState) emptyState.style.display = 'flex';
         if (pagination) pagination.style.display = 'none';
         return;
     }
 
-    emptyState.style.display = 'none';
+    if (emptyState) emptyState.style.display = 'none';
 
     // Calculate pagination
     const totalItems = invoices.length;
@@ -666,7 +780,7 @@ function displayInvoices(invoices) {
         const numeroOrder = invoice.document_numero_Order || invoice.document_numero_order;
 
         console.log('📊 [DISPLAY] Displaying numero:', numero, 'for invoice', invoice.id);
-        const date = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const date = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         // Build document number display with N° Order below if exists
         let documentDisplay = `<strong>${numero}</strong>`;
@@ -688,11 +802,23 @@ function displayInvoices(invoices) {
         });
 
         // Ensure AR status is valid
-        const arStatus = invoice.ar_status || 'sans_accuse';
-        const arBg = arStatus === 'accuse' ? '#4caf50' : (arStatus === 'en_attente' ? '#ff9800' : '#424242');
+        const arStatus = invoice.ar_status || '';
+        const arBg = arStatus === 'accuse' ? '#4caf50' : (arStatus === 'en_attente' ? '#ff9800' : (arStatus === 'sans_accuse' ? '#f44336' : (arStatus === 'done' ? '#2196f3' : '#424242')));
 
-        const isUnseen = invoice.validation_status === 'pending';
+        // Show red/yellow indicators - but NOT for invoices created by current user
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        const isUnseen = invoice.validation_status === 'pending' && invoice.created_by_user_id !== currentUser.id;
         const isModified = invoice.is_modified === true;
+
+        // Debug logging for background color issue
+        if (invoice.is_modified || invoice.validation_status === 'pending') {
+            console.log(`🎨 [COLOR DEBUG] Invoice ${invoice.id}:`, {
+                is_modified: invoice.is_modified,
+                validation_status: invoice.validation_status,
+                isModified: isModified,
+                isUnseen: isUnseen
+            });
+        }
 
         let rowClass = invoice.creation_method === 'converted' ? 'row-converted' : '';
         let rowStyle = '';
@@ -700,16 +826,24 @@ function displayInvoices(invoices) {
         if (isModified) {
             // Modified takes precedence
             rowStyle = 'background-color: rgba(255, 152, 0, 0.1); font-weight: bold;';
+            console.log(`🟡 [YELLOW] Invoice ${invoice.id} showing YELLOW because isModified = true`);
         } else if (isUnseen) {
             rowClass = isUnseen && !rowClass ? 'row-unseen' : rowClass;
             rowStyle = 'background-color: rgba(244, 67, 54, 0.1); font-weight: bold;';
+            console.log(`🔴 [RED] Invoice ${invoice.id} showing RED because isUnseen = true`);
         }
 
         return `
             <tr class="${rowClass}" style="${rowStyle}">
                 <td>
-                    <input type="checkbox" class="invoice-checkbox" data-invoice-id="${invoice.id}"
-                           style="width: 18px; height: 18px; cursor: pointer;">
+                    <div style="display: flex; align-items: center; gap: 0.4rem;">
+                        <input type="checkbox" class="invoice-checkbox" data-invoice-id="${invoice.id}"
+                               style="width: 18px; height: 18px; cursor: pointer;">
+                        ${isSuperUserMRY ? `<span onclick="event.stopPropagation(); toggleFeaturedMRY(${invoice.id}, this)" 
+                              style="cursor: pointer; font-size: 1.2rem; transition: all 0.2s; filter: ${invoice.is_featured ? 'none' : 'grayscale(1) opacity(0.3)'};" 
+                              title="${invoice.is_featured ? 'Retirer des importantes' : 'Marquer comme importante'}"
+                              data-featured="${invoice.is_featured ? '1' : '0'}">${invoice.is_featured ? '⭐' : '☆'}</span>` : ''}
+                    </div>
                 </td>
                 <td><span class="badge ${typeBadge}" style="${typeBadge === 'badge-converted' ? 'background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7;' : ''}">${typeLabel}</span></td>
                 <td>${documentDisplay}</td>
@@ -719,23 +853,50 @@ function displayInvoices(invoices) {
                 <td>
                     <div style="display: flex; flex-direction: column; gap: 0.2rem;">
                         <small style="color: #2196f3; font-weight: 600;">👤 Créé par: ${invoice.created_by_user_name || '-'}</small>
-                        ${invoice.is_modified === true ?
+                        ${isModified ?
                 `<small style="color: #ff9800; font-weight: 600;">📝 Modifié par: ${invoice.updated_by_user_name}</small>` : ''}
                     </div>
                 </td>
                 <td>${formatNumber(invoice.total_ht)} DH</td>
                 <td><strong>${formatNumber(invoice.total_ttc)} DH</strong></td>
                 <td>
-                    <select onchange="window.updateArStatusMRY('${invoice.id}', this.value)"
+                    ${invoice.document_type === 'devis' ? '<span style="color:#666;">—</span>' : `<select onchange="this.style.background=this.value==='accuse'?'#4caf50':this.value==='en_attente'?'#ff9800':this.value==='sans_accuse'?'#f44336':this.value==='done'?'#2196f3':'#424242'; window.updateArStatusMRY('${invoice.id}', this.value)"
                             style="padding: 0.4rem; background: ${arBg}; color: white; border: none; border-radius: 4px; font-size: 0.85rem; cursor: pointer; width: 100%; transition: background 0.3s;"
                             onclick="event.stopPropagation()">
-                        <option value="sans_accuse" ${arStatus === 'sans_accuse' ? 'selected' : ''} style="background: #424242;">Sans accusé</option>
-                        <option value="en_attente" ${arStatus === 'en_attente' ? 'selected' : ''} style="background: #ff9800;">En attente</option>
-                        <option value="accuse" ${arStatus === 'accuse' ? 'selected' : ''} style="background: #4caf50;">Accusé</option>
-                    </select>
+                        <option value="" ${!arStatus ? 'selected' : ''} style="background: #424242; color: #fff;"></option>
+                        <option value="sans_accuse" ${arStatus === 'sans_accuse' ? 'selected' : ''} style="background: #f44336; color: #fff;">Sans accusé</option>
+                        <option value="en_attente" ${arStatus === 'en_attente' ? 'selected' : ''} style="background: #424242; color: #ff9800;">En attente</option>
+                        <option value="accuse" ${arStatus === 'accuse' ? 'selected' : ''} style="background: #424242; color: #4caf50;">Accusé</option>
+                        <option value="done" ${arStatus === 'done' ? 'selected' : ''} style="background: #424242; color: #2196f3;">Done</option>
+                    </select>`}
                 </td>
-                <td style="text-align: center; color: #757575;">
-                    <span style="${invoice.attachment_count > 0 ? 'color: #2196f3; font-weight: bold;' : ''}">${invoice.attachment_count || 0}</span>
+                <td style="text-align: center;">
+                    ${invoice.document_type === 'facture' ? `<div onclick="event.stopPropagation()" style="text-align:center;">
+                        <select onchange="window.handlePaymentChangeMRY('${invoice.id}', this.value, this, '${(invoice.payment_status || '').replace(/'/g, "\\'")}')"
+                            style="padding: 0.4rem; background: ${(invoice.payment_status === 'payé') ? '#4caf50' : (invoice.payment_status === 'partiellement payé') ? '#f57f17' : '#f44336'}; color: ${(invoice.payment_status === 'partiellement payé') ? '#fff59d' : 'white'}; border: none; border-radius: 4px; font-size: 0.85rem; cursor: pointer; width: 100%; transition: background 0.3s;"
+                            onclick="event.stopPropagation()">
+                        <option value="en attente de paiement" ${invoice.payment_status !== 'payé' && invoice.payment_status !== 'partiellement payé' ? 'selected' : ''} style="background: #424242; color: #f44336;">En attente de paiement</option>
+                        <option value="partiellement payé" ${invoice.payment_status === 'partiellement payé' ? 'selected' : ''} style="background: #424242; color: #f57f17;">Paiement Partiel</option>
+                        <option value="payé" ${invoice.payment_status === 'payé' ? 'selected' : ''} style="background: #424242; color: #4caf50;">Payé</option>
+                        </select>
+                        ${(invoice.payment_status === 'payé' || invoice.payment_status === 'partiellement payé') && invoice.payment_method ? `<div style="font-size:0.7rem;color:#81c784;margin-top:2px;">${invoice.payment_method}</div>` : ''}
+                    </div>` : '<span style="color:#666;">—</span>'}
+                </td>
+                <td style="text-align: center;">
+                    <div id="attachmentIndicator-${invoice.id}" onclick="viewInvoice(${invoice.id})" style="cursor: pointer;">
+                        ${(invoice.attachment_count || 0) > 0 ?
+                `<div style="position: relative; display: inline-block;">
+                            <svg width="20" height="20" viewBox="0 0 16 16" fill="#2196f3">
+                                <path d="M4.5 3a2.5 2.5 0 0 1 5 0v9a1.5 1.5 0 0 1-3 0V5a.5.5 0 0 1 1 0v7a.5.5 0 0 0 1 0V3a1.5 1.5 0 1 0-3 0v9a2.5 2.5 0 0 0 5 0V5a.5.5 0 0 1 1 0v7a3.5 3.5 0 1 1-7 0V3z"/>
+                            </svg>
+                            <span style="position: absolute; top: -8px; right: -8px; background: #f44336; color: white; border-radius: 50%; width: 16px; height: 16px; font-size: 10px; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1px solid #1e1e1e;">
+                                ${invoice.attachment_count}
+                            </span>
+                        </div>` :
+                `<svg width="20" height="20" viewBox="0 0 16 16" fill="#666" style="opacity: 0.5;">
+                            <path d="M4.5 3a2.5 2.5 0 0 1 5 0v9a1.5 1.5 0 0 1-3 0V5a.5.5 0 0 1 1 0v7a.5.5 0 0 0 1 0V3a1.5 1.5 0 1 0-3 0v9a2.5 2.5 0 0 0 5 0V5a.5.5 0 0 1 1 0v7a3.5 3.5 0 1 1-7 0V3z"/>
+                        </svg>`}
+                    </div>
                 </td>
                 <td>
                     <div class="action-buttons">
@@ -881,7 +1042,7 @@ window.changePaginationPage = function (direction) {
 // Populate filter dropdowns
 function populateFilters() {
     // Get unique years from invoices
-    const invoiceYears = [...new Set(allInvoices.map(inv => new Date(inv.document_date).getFullYear()))];
+    const invoiceYears = [...new Set(allInvoices.map(inv => (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear()))];
 
     // Add current year and previous 2 years if not present
     const currentYear = new Date().getFullYear();
@@ -891,44 +1052,192 @@ function populateFilters() {
     const allYears = [...new Set([...invoiceYears, ...defaultYears])].sort((a, b) => b - a);
 
     const yearSelect = document.getElementById('filterYear');
-    yearSelect.innerHTML = '<option value="">Toutes</option>' +
-        allYears.map(year => `<option value="${year}">${year}</option>`).join('');
+    if (yearSelect) {
+        yearSelect.innerHTML = '<option value="">Toutes</option>' +
+            allYears.map(year => `<option value="${year}">${year}</option>`).join('');
+    }
+
+    const payYearSelect = document.getElementById('filterPaymentYearOnlyMRY');
+    if (payYearSelect) {
+        payYearSelect.innerHTML = '<option value="">Choisir une année</option>' +
+            allYears.map(year => `<option value="${year}">${year}</option>`).join('');
+    }
 
     // Populate clients
-    const clients = [...new Set(allInvoices.map(inv => inv.client_nom))].sort();
-    const clientSelect = document.getElementById('filterClient');
-    clientSelect.innerHTML = '<option value="">Tous</option>' +
-        clients.map(client => `<option value="${client}">${client}</option>`).join('');
+    const clients = [...new Set(allInvoices.map(inv => inv.client_nom))].filter(Boolean).sort();
+
+    // Initialize / refresh the multi-select filter dropdowns (Mois, Client, Statut de paiement)
+    const clientOptions = clients.map(c => ({ value: c, label: c }));
+    if (window.MultiSelectFilter) {
+        if (!window.MultiSelectFilter.isInitialized('filterMonthMryHost')) {
+            window.MultiSelectFilter.init('filterMonthMryHost', {
+                placeholder: 'Tous',
+                onChange: () => filterInvoices(),
+                options: [
+                    { value: '01', label: 'Janvier' }, { value: '02', label: 'Février' },
+                    { value: '03', label: 'Mars' }, { value: '04', label: 'Avril' },
+                    { value: '05', label: 'Mai' }, { value: '06', label: 'Juin' },
+                    { value: '07', label: 'Juillet' }, { value: '08', label: 'Août' },
+                    { value: '09', label: 'Septembre' }, { value: '10', label: 'Octobre' },
+                    { value: '11', label: 'Novembre' }, { value: '12', label: 'Décembre' }
+                ]
+            });
+        }
+        if (!window.MultiSelectFilter.isInitialized('filterPaymentStatusMryHost')) {
+            window.MultiSelectFilter.init('filterPaymentStatusMryHost', {
+                placeholder: 'Tous',
+                onChange: () => filterInvoices(),
+                options: [
+                    { value: 'en attente de paiement', label: 'En attente' },
+                    { value: 'partiellement payé', label: 'Partiellement payé' },
+                    { value: 'payé', label: 'Payé' }
+                ]
+            });
+        }
+        if (!window.MultiSelectFilter.isInitialized('filterClientMryHost')) {
+            window.MultiSelectFilter.init('filterClientMryHost', {
+                placeholder: 'Tous',
+                onChange: () => filterInvoices(),
+                options: clientOptions
+            });
+        } else {
+            window.MultiSelectFilter.setOptions('filterClientMryHost', clientOptions);
+        }
+    }
 }
 
 // Reset filters
 window.resetFilters = function () {
     document.getElementById('filterType').value = '';
     document.getElementById('filterYear').value = '';
-    document.getElementById('filterMonth').value = '';
-    document.getElementById('filterClient').value = '';
+    if (window.MultiSelectFilter) {
+        window.MultiSelectFilter.clear('filterMonthMryHost');
+        window.MultiSelectFilter.clear('filterClientMryHost');
+        window.MultiSelectFilter.clear('filterPaymentStatusMryHost');
+    }
     document.getElementById('filterAttachments').value = 'all';
     document.getElementById('filterMethod').value = 'all';
     if (document.getElementById('filterDevisConversionMRY')) document.getElementById('filterDevisConversionMRY').value = 'all';
-    document.getElementById('searchType').value = 'all';
+    if (document.getElementById('filterFeaturedMRY')) document.getElementById('filterFeaturedMRY').value = 'all';
+    
+    // Reset search type checkboxes
+    const searchTypeChecks = [
+        'searchTypeCheckNumeroMry', 'searchTypeCheckOrderMry', 'searchTypeCheckClientMry',
+        'searchTypeCheckIceMry', 'searchTypeCheckProductMry', 'searchTypeCheckPriceMry',
+        'searchTypeCheckTotalHtMry', 'searchTypeCheckTotalMry'
+    ];
+    searchTypeChecks.forEach(id => {
+        const check = document.getElementById(id);
+        if (check) {
+            check.dataset.active = 'false';
+            check.style.background = 'transparent';
+            check.style.borderColor = '#555';
+            check.textContent = '';
+        }
+    });
+    const searchTypeText = document.getElementById('searchTypeSelectedTextMry');
+    if (searchTypeText) searchTypeText.textContent = 'Tous les champs';
+    const toggleAllText = document.getElementById('searchTypeToggleAllTextMry');
+    if (toggleAllText) toggleAllText.textContent = 'Sélectionner tout';
+    
     document.getElementById('searchInput').value = '';
     currentPage = 1;
     filterInvoices();
 }
 
+// Toggle Search Type dropdown for MRY
+window.toggleSearchTypeDropdownMry = function() {
+    const dropdown = document.getElementById('searchTypeDropdownMry');
+    const display  = document.getElementById('searchTypeDropdownDisplayMry');
+    const arrow    = document.getElementById('searchTypeDropdownArrowMry');
+    if (!dropdown) return;
+    const isOpen = dropdown.style.display !== 'none';
+    dropdown.style.display = isOpen ? 'none' : 'block';
+    if (display) {
+        display.style.borderColor  = isOpen ? '#3e3e42' : '#4caf50';
+        display.style.background   = isOpen ? '#252526' : '#2a2a2e';
+    }
+    if (arrow) arrow.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(180deg)';
+}
+
+document.addEventListener('click', function(e) {
+    const wrapper = document.getElementById('searchTypeDropdownWrapperMry');
+    const dropdown = document.getElementById('searchTypeDropdownMry');
+    if (wrapper && dropdown && !wrapper.contains(e.target)) {
+        dropdown.style.display = 'none';
+        const display = document.getElementById('searchTypeDropdownDisplayMry');
+        if (display) {
+            display.style.borderColor = '#3e3e42';
+            display.style.background = '#252526';
+        }
+        const arrow = document.getElementById('searchTypeDropdownArrowMry');
+        if (arrow) arrow.style.transform = 'rotate(0deg)';
+    }
+});
+
+window.toggleAllSearchTypesMry = function() {
+    const map = {'numero': 'searchTypeCheckNumeroMry', 'order': 'searchTypeCheckOrderMry', 'client': 'searchTypeCheckClientMry', 'ice': 'searchTypeCheckIceMry', 'product': 'searchTypeCheckProductMry', 'price': 'searchTypeCheckPriceMry', 'total_ht': 'searchTypeCheckTotalHtMry', 'total': 'searchTypeCheckTotalMry'};
+    const allSelected = Object.values(map).every(id => document.getElementById(id)?.dataset.active === 'true');
+    const newState = !allSelected;
+    Object.values(map).forEach(id => {
+        const check = document.getElementById(id);
+        if (check) {
+            check.dataset.active = newState ? 'true' : 'false';
+            check.style.background = newState ? '#4caf50' : 'transparent';
+            check.style.borderColor = newState ? '#4caf50' : '#555';
+            check.textContent = newState ? '\u2713' : '';
+        }
+    });
+    const toggleAllText = document.getElementById('searchTypeToggleAllTextMry');
+    if (toggleAllText) toggleAllText.textContent = newState ? 'Désélectionner tout' : 'Sélectionner tout';
+    const textEl = document.getElementById('searchTypeSelectedTextMry');
+    if (textEl) textEl.textContent = 'Tous les champs';
+    filterInvoices();
+};
+
+window.toggleSearchTypeMry = function(type) {
+    const map = {'numero': 'searchTypeCheckNumeroMry', 'order': 'searchTypeCheckOrderMry', 'client': 'searchTypeCheckClientMry', 'ice': 'searchTypeCheckIceMry', 'product': 'searchTypeCheckProductMry', 'price': 'searchTypeCheckPriceMry', 'total_ht': 'searchTypeCheckTotalHtMry', 'total': 'searchTypeCheckTotalMry'};
+    const labels = {'numero': 'N° Document', 'order': 'N° Order', 'client': 'Client', 'ice': 'ICE', 'product': 'Produit', 'price': 'Prix', 'total_ht': 'Total H.T', 'total': 'Total TTC'};
+    const checkId = map[type];
+    if (!checkId) return;
+    const check = document.getElementById(checkId);
+    if (!check) return;
+    const isActive = check.dataset.active === 'true';
+    const nowActive = !isActive;
+    check.dataset.active = nowActive ? 'true' : 'false';
+    check.style.background = nowActive ? '#4caf50' : 'transparent';
+    check.style.borderColor = nowActive ? '#4caf50' : '#555';
+    check.textContent = nowActive ? '\u2713' : '';
+    const activeTypes = Object.keys(map).filter(t => document.getElementById(map[t])?.dataset.active === 'true');
+    const textEl = document.getElementById('searchTypeSelectedTextMry');
+    if (textEl) {
+        if (activeTypes.length === 0) textEl.textContent = 'Tous les champs';
+        else if (activeTypes.length === 1) textEl.textContent = labels[activeTypes[0]];
+        else if (activeTypes.length === 2) textEl.textContent = activeTypes.map(t => labels[t]).join(', ');
+        else textEl.textContent = activeTypes.length + ' champs sélectionnés';
+    }
+    const allSelected = activeTypes.length === Object.keys(map).length;
+    const toggleAllText = document.getElementById('searchTypeToggleAllTextMry');
+    if (toggleAllText) toggleAllText.textContent = allSelected ? 'Désélectionner tout' : 'Sélectionner tout';
+    filterInvoices();
+};
+
 // Filter invoices
 window.filterInvoices = async function () {
     currentPage = 1; // Reset to first page when filtering
-    const filterType = document.getElementById('filterType').value;
-    const filterYear = document.getElementById('filterYear').value;
-    const filterMonth = document.getElementById('filterMonth').value;
-    const filterClient = document.getElementById('filterClient').value;
-    const filterAttachments = document.getElementById('filterAttachments').value;
+    const filterType = document.getElementById('filterType')?.value || 'all';
+    const filterYear = document.getElementById('filterYear')?.value || 'all';
+    const selectedMonths = window.MultiSelectFilter ? window.MultiSelectFilter.getValues('filterMonthMryHost') : [];
+    const selectedClients = window.MultiSelectFilter ? window.MultiSelectFilter.getValues('filterClientMryHost') : [];
+    const filterAttachments = document.getElementById('filterAttachments')?.value || 'all';
     const filterMethod = document.getElementById('filterMethod')?.value || 'all';
     const filterDevisConversion = document.getElementById('filterDevisConversionMRY')?.value || 'all';
-    const arStatusFilter = document.getElementById('filterArStatusMRY').value;
+    const arStatusFilterEl = document.getElementById('filterArStatusMRY');
+    const arStatusFilter = arStatusFilterEl ? arStatusFilterEl.value : 'all';
     const filterStatus = document.getElementById('filterStatusMRY')?.value || 'all';
-    const searchInput = document.getElementById('searchInput').value.toLowerCase();
+    const selectedPaymentStatuses = window.MultiSelectFilter ? window.MultiSelectFilter.getValues('filterPaymentStatusMryHost') : [];
+    const paymentMethodFilter = document.getElementById('filterPaymentMethod')?.value || '';
+    const searchInput = document.getElementById('searchInput')?.value.toLowerCase() || '';
 
     // Show loading if search is active
     const loadingSpinner = document.getElementById('loadingSpinner');
@@ -952,30 +1261,30 @@ window.filterInvoices = async function () {
     }
 
     // Filter by type
-    if (filterType) {
+    if (filterType && filterType !== 'all') {
         filtered = filtered.filter(inv => inv.document_type === filterType);
     }
 
     // Filter by year
-    if (filterYear) {
+    if (filterYear && filterYear !== 'all') {
         filtered = filtered.filter(inv => {
-            const year = new Date(inv.document_date).getFullYear().toString();
+            const year = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getFullYear().toString();
             return year === filterYear;
         });
     }
 
-    // Filter by month
-    if (filterMonth) {
+    // Filter by month (multi-select; empty = all)
+    if (selectedMonths.length > 0) {
         filtered = filtered.filter(inv => {
-            const month = new Date(inv.document_date).getMonth() + 1;
+            const month = (window.safeParseDate||function(d){return new Date(d)})(inv.document_date).getMonth() + 1;
             const monthStr = month.toString().padStart(2, '0');
-            return monthStr === filterMonth;
+            return selectedMonths.includes(monthStr);
         });
     }
 
-    // Filter by client
-    if (filterClient) {
-        filtered = filtered.filter(inv => inv.client_nom === filterClient);
+    // Filter by client (multi-select; empty = all)
+    if (selectedClients.length > 0) {
+        filtered = filtered.filter(inv => selectedClients.includes(inv.client_nom));
     }
 
     // Filter by attachments
@@ -996,28 +1305,119 @@ window.filterInvoices = async function () {
     if (filterDevisConversion !== 'all') {
         filtered = filtered.filter(inv => {
             if (inv.document_type !== 'devis') return false;
-            if (filterDevisConversion === 'converted' && !inv.is_converted) return false;
-            if (filterDevisConversion === 'not_converted' && inv.is_converted) return false;
+            if (filterDevisConversion === 'converted') return inv.converted_to_invoice;
+            if (filterDevisConversion === 'not_converted') return !inv.converted_to_invoice;
             return true;
         });
     }
 
-    // Filter by AR Status
-    if (arStatusFilter !== 'all') {
+    // Payment Date Dynamic Filter
+    const paymentType = document.getElementById('filterPaymentTypeMRY')?.value || 'none';
+    if (paymentType !== 'none') {
         filtered = filtered.filter(inv => {
-            const status = inv.ar_status || 'sans_accuse';
-            return status === arStatusFilter;
+            const resolvedPaymentDateMry = inv.payment_date || ((inv.payment_status === 'payé' || inv.payment_status === 'partiellement payé') ? inv.document_date : '');
+            if (!resolvedPaymentDateMry) return false;
+            // Payment dates can be comma-separated strings
+            const pDates = resolvedPaymentDateMry.split(',').map(d => d.trim()).filter(d => d);
+            if (pDates.length === 0) return false;
+
+            if (paymentType === 'month_year') {
+                const val = document.getElementById('filterPaymentMonthYearMRY')?.value; // "YYYY-MM"
+                if (!val) return true;
+                const match = pDates.some(pd => pd.startsWith(val));
+                console.log(`[MRY Filter] month_year: invoice ID ${inv.id}, pDates:`, pDates, `val:`, val, `match:`, match);
+                return match;
+            } else if (paymentType === 'year') {
+                const val = document.getElementById('filterPaymentYearOnlyMRY')?.value; // "YYYY"
+                if (!val) return true;
+                const match = pDates.some(pd => pd.startsWith(val));
+                console.log(`[MRY Filter] year: invoice ID ${inv.id}, pDates:`, pDates, `val:`, val, `match:`, match);
+                return match;
+            } else if (paymentType === 'exact') {
+                const val = document.getElementById('filterPaymentExactMRY')?.value; // "YYYY-MM-DD"
+                if (!val) return true;
+                const match = pDates.some(pd => pd === val);
+                console.log(`[MRY Filter] exact: invoice ID ${inv.id}, pDates:`, pDates, `val:`, val, `match:`, match);
+                return match;
+            } else if (paymentType === 'range') {
+                const start = document.getElementById('filterPaymentStartMRY')?.value;
+                const end = document.getElementById('filterPaymentEndMRY')?.value;
+                if (!start && !end) return true;
+                const match = pDates.some(pd => {
+                    let m = true;
+                    if (start && pd < start) m = false;
+                    if (end && pd > end) m = false;
+                    return m;
+                });
+                console.log(`[MRY Filter] range: invoice ID ${inv.id}, pDates:`, pDates, `start:`, start, `end:`, end, `match:`, match);
+                return match;
+            }
+            return true;
         });
-    } else if (filterMethod === 'converted') {
-        filtered = filtered.filter(inv => inv.creation_method === 'converted');
     }
 
-    // Advanced search
+    // Filter by AR Status (exclude devis - they don't have AR status)
+    if (arStatusFilter !== 'all') {
+        console.log('🔍 [MRY] AR Filter active. Filter value:', JSON.stringify(arStatusFilter), 'Type:', typeof arStatusFilter);
+        const beforeCount = filtered.length;
+        filtered = filtered.filter(inv => {
+            if (inv.document_type === 'devis') return false;
+            
+            // Normalize both values: treat null/undefined/empty string as empty
+            const status = (inv.ar_status === null || inv.ar_status === undefined || inv.ar_status === '') ? '' : inv.ar_status;
+            const filterVal = (arStatusFilter === null || arStatusFilter === undefined || arStatusFilter === '') ? '' : arStatusFilter;
+            
+            const match = status === filterVal;
+            if (!match) {
+                console.log(`  ❌ Invoice ${inv.id} (${inv.document_type}): ar_status=${JSON.stringify(inv.ar_status)} normalized=${JSON.stringify(status)} vs filter=${JSON.stringify(filterVal)}`);
+            }
+            return match;
+        });
+        console.log(`🔍 [MRY] AR Filter result: ${beforeCount} → ${filtered.length} invoices`);
+    }
+
+    // Featured filter
+    const filterFeatured = document.getElementById('filterFeaturedMRY')?.value || 'all';
+    if (filterFeatured === 'featured') {
+        filtered = filtered.filter(inv => inv.is_featured === 1 || inv.is_featured === true);
+    } else if (filterFeatured === 'not_featured') {
+        filtered = filtered.filter(inv => !inv.is_featured || inv.is_featured === 0);
+    }
+
+    // Payment status filter (multi-select; empty = all)
+    if (selectedPaymentStatuses.length > 0) {
+        filtered = filtered.filter(inv => {
+            if (inv.document_type !== 'facture') return false;
+            return selectedPaymentStatuses.includes(inv.payment_status || 'en attente de paiement');
+        });
+    }
+
+    // Payment method filter
+    if (paymentMethodFilter) {
+        filtered = filtered.filter(inv => {
+            if (inv.document_type !== 'facture') return false;
+            return (inv.payment_method || '') === paymentMethodFilter;
+        });
+    }
+
+    // Advanced search with multi-select checkboxes
     if (searchInput) {
-        const searchType = document.getElementById('searchType').value;
+        // Get selected search types from dropdown checkboxes
+        const searchTypes = {
+            numero: document.getElementById('searchTypeCheckNumeroMry')?.dataset.active === 'true',
+            order: document.getElementById('searchTypeCheckOrderMry')?.dataset.active === 'true',
+            client: document.getElementById('searchTypeCheckClientMry')?.dataset.active === 'true',
+            ice: document.getElementById('searchTypeCheckIceMry')?.dataset.active === 'true',
+            product: document.getElementById('searchTypeCheckProductMry')?.dataset.active === 'true',
+            price: document.getElementById('searchTypeCheckPriceMry')?.dataset.active === 'true',
+            total_ht: document.getElementById('searchTypeCheckTotalHtMry')?.dataset.active === 'true',
+            total: document.getElementById('searchTypeCheckTotalMry')?.dataset.active === 'true'
+        };
+
+        const hasSearchTypes = Object.values(searchTypes).some(v => v);
 
         // Get all invoices with their products for product/price search
-        const needProducts = searchType === 'all' || searchType === 'product' || searchType === 'price';
+        const needProducts = !hasSearchTypes || searchTypes.product || searchTypes.price;
         const invoicesWithProducts = needProducts ? await Promise.all(
             filtered.map(async inv => {
                 const result = await window.electron.db.getInvoiceById(inv.id);
@@ -1029,84 +1429,64 @@ window.filterInvoices = async function () {
             const numero = (inv.document_numero || inv.document_numero_devis || '').toLowerCase();
             const numeroOrder = (inv.document_numero_Order || '').toLowerCase();
             const client = inv.client_nom.toLowerCase();
-            const ice = inv.client_ice.toLowerCase();
-            const totalTTC = inv.total_ttc.toString();
+            const ice = (inv.client_ice || '').toLowerCase();
+            const totalTTC = (inv.total_ttc || 0).toString();
+            const totalHT = (inv.total_ht || 0).toString();
 
-            // Search based on selected type
-            switch (searchType) {
-                case 'numero':
-                    return numero.includes(searchInput);
+            // Check for product match
+            const hasProductMatch = (inv.products && inv.products.length > 0) ?
+                inv.products.some(p => {
+                    const designation = (p.designation || '').toLowerCase();
+                    return designation.includes(searchInput);
+                }) : false;
 
-                case 'order':
-                    return numeroOrder.includes(searchInput);
+            // Check for price match
+            const hasPriceMatch = (inv.products && inv.products.length > 0) ?
+                inv.products.some(p => {
+                    const price = (p.prix_unitaire_ht || 0).toString();
+                    return price.includes(searchInput);
+                }) : false;
 
-                case 'client':
-                    return client.includes(searchInput);
+            // If no search types selected, search in ALL fields
+            if (!hasSearchTypes) {
+                return numero.includes(searchInput) ||
+                    numeroOrder.includes(searchInput) ||
+                    client.includes(searchInput) ||
+                    ice.includes(searchInput) ||
+                    totalHT.includes(searchInput) ||
+                    totalTTC.includes(searchInput) ||
+                    hasProductMatch ||
+                    hasPriceMatch;
+            } else {
+                // Search ONLY in selected fields (OR logic)
+                let matchFound = false;
 
-                case 'ice':
-                    return ice.includes(searchInput);
+                if (searchTypes.numero && numero.includes(searchInput)) {
+                    matchFound = true;
+                }
+                if (searchTypes.order && numeroOrder.includes(searchInput)) {
+                    matchFound = true;
+                }
+                if (searchTypes.client && client.includes(searchInput)) {
+                    matchFound = true;
+                }
+                if (searchTypes.ice && ice.includes(searchInput)) {
+                    matchFound = true;
+                }
+                if (searchTypes.product && hasProductMatch) {
+                    matchFound = true;
+                }
+                if (searchTypes.price && hasPriceMatch) {
+                    matchFound = true;
+                }
+                if (searchTypes.total_ht && totalHT.includes(searchInput)) {
+                    matchFound = true;
+                }
+                if (searchTypes.total && totalTTC.includes(searchInput)) {
+                    matchFound = true;
+                }
 
-                case 'product':
-                    if (inv.products && inv.products.length > 0) {
-                        return inv.products.some(p => {
-                            const designation = (p.designation || '').toLowerCase();
-                            return designation.includes(searchInput);
-                        });
-                    }
-                    return false;
-
-                case 'price':
-                    if (inv.products && inv.products.length > 0) {
-                        return inv.products.some(p => {
-                            const price = p.prix_unitaire_ht.toString();
-                            const total = p.total_ht.toString();
-                            return price.includes(searchInput) || total.includes(searchInput);
-                        });
-                    }
-                    return false;
-
-                case 'total_ht':
-                    // Search from the beginning of the number
-                    const searchNumberHT = searchInput.trim();
-                    const totalHTStr = (inv.total_ht || 0).toString();
-
-                    // Check if total HT starts with the search number
-                    return totalHTStr.startsWith(searchNumberHT);
-
-                case 'total':
-                    // Search from the beginning of the number
-                    const searchNumber = searchInput.trim();
-                    const totalStr = (inv.total_ttc || 0).toString();
-
-                    // Check if total starts with the search number
-                    return totalStr.startsWith(searchNumber);
-
-                case 'all':
-                default:
-                    // Search in products
-                    let productMatch = false;
-                    if (inv.products && inv.products.length > 0) {
-                        productMatch = inv.products.some(p => {
-                            const designation = (p.designation || '').toLowerCase();
-                            const price = p.prix_unitaire_ht.toString();
-                            const total = p.total_ht.toString();
-
-                            return designation.includes(searchInput) ||
-                                price.includes(searchInput) ||
-                                total.includes(searchInput);
-                        });
-                    }
-
-                    // Search in ALL fields when "Tout" is selected
-                    const totalHT = (inv.total_ht || 0).toString();
-
-                    return numero.includes(searchInput) ||
-                        numeroOrder.includes(searchInput) ||
-                        client.includes(searchInput) ||
-                        ice.includes(searchInput) ||
-                        totalHT.includes(searchInput) ||
-                        totalTTC.includes(searchInput) ||
-                        productMatch;
+                return matchFound;
             }
         });
     }
@@ -1123,7 +1503,7 @@ window.filterInvoices = async function () {
     const resultsCounter = document.getElementById('resultsCounter');
     const resultCount = document.getElementById('resultCount');
 
-    if (filterType || filterYear || filterMonth || filterClient || searchInput) {
+    if (filterType || filterYear || selectedMonths.length || selectedClients.length || searchInput) {
         resultsCounter.style.display = 'block';
         resultCount.textContent = filtered.length;
     } else {
@@ -1178,8 +1558,8 @@ window.sortTableMry = function (column) {
                 break;
 
             case 'date':
-                valueA = new Date(a.document_date || 0).getTime();
-                valueB = new Date(b.document_date || 0).getTime();
+                valueA = (window.safeParseDate||function(d){return new Date(d)})(a.document_date || 0).getTime();
+                valueB = (window.safeParseDate||function(d){return new Date(d)})(b.document_date || 0).getTime();
                 break;
 
             case 'total_ht':
@@ -1213,8 +1593,14 @@ window.sortTableMry = function (column) {
 
 // Mark invoice as seen (validated)
 window.markAsSeenMRY = async function (id) {
+    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+    const isAdminViewer = currentUser.email === 'redouanerrebbahi99@gmail.com';
+    if (!isAdminViewer) {
+        window.notify.error('Erreur', 'Action réservée à l\'admin', 3000);
+        return;
+    }
     try {
-        const result = await window.electron.api.validateInvoice(id, 'validated');
+        const result = await window.electron.db.validateInvoice(id, 'validated', currentUser.email || '');
         if (result.success) {
             window.notify.success('Succès', 'Facture marquée comme lue', 3000);
 
@@ -1240,7 +1626,8 @@ window.markAsSeenMRY = async function (id) {
 window.viewInvoice = async function (id) {
     try {
         console.log('👁️ [VIEW] Opening invoice details for ID:', id);
-        const result = await window.electron.db.getInvoiceById(id);
+        const currentUserForView = JSON.parse(localStorage.getItem('user') || '{}');
+        const result = await window.electron.db.getInvoiceById(id, currentUserForView.email || '');
 
         if (!result.success || !result.data) {
             window.notify.error('Erreur', 'Facture introuvable', 3000);
@@ -1248,25 +1635,117 @@ window.viewInvoice = async function (id) {
         }
 
         const invoice = result.data;
-        const date = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        console.log('📎 [ATTACHMENTS DEBUG] Invoice data:', invoice);
+        console.log('📎 [ATTACHMENTS DEBUG] Attachments array:', invoice.attachments);
+        console.log('📎 [ATTACHMENTS DEBUG] Attachment count:', invoice.attachment_count);
+        console.log('🔍 [CLIENT_IF DEBUG] client_if value:', JSON.stringify(invoice.client_if), 'client_id:', invoice.client_id);
+        
+        const date = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
         const docNumber = invoice.document_numero || invoice.document_numero_devis || '-';
         const typeLabel = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
 
-        // Auto-validate if pending (mark as seen automatically)
-        if (invoice.validation_status === 'pending') {
-            console.log('📝 [AUTO-VALIDATE] Invoice is pending, marking as seen automatically...');
+        // Auto-validate if pending or modified - ONLY for Admin users
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        const isAdminViewer = currentUser.email === 'redouanerrebbahi99@gmail.com';
+        
+        if (isAdminViewer && (invoice.validation_status === 'pending' || invoice.is_modified)) {
+            console.log('📝 [AUTO-VALIDATE] Admin viewing - clearing highlights...');
             try {
-                await window.electron.db.validateInvoice(id, 'validated');
-                console.log('✅ [AUTO-VALIDATE] Invoice marked as seen');
-                // Update the invoice object to reflect the change
+                await window.electron.db.validateInvoice(id, 'validated', currentUser.email || '');
+                console.log('✅ [AUTO-VALIDATE] Invoice validated & is_modified reset');
                 invoice.validation_status = 'validated';
-                // Update badges if function exists
+                invoice.is_modified = false;
+                // Update local cache immediately
+                const localInv = allInvoices.find(inv => inv.id === id);
+                if (localInv) { localInv.validation_status = 'validated'; localInv.is_modified = false; }
+                const filteredInv = filteredInvoices.find(inv => inv.id === id);
+                if (filteredInv) { filteredInv.validation_status = 'validated'; filteredInv.is_modified = false; }
+                displayInvoices(filteredInvoices);
                 if (typeof updatePendingCounts === 'function') {
                     setTimeout(() => updatePendingCounts(), 500);
                 }
             } catch (error) {
                 console.error('❌ [AUTO-VALIDATE] Error:', error);
             }
+        } else if (!isAdminViewer) {
+            console.log('ℹ️ [AUTO-VALIDATE] Regular user viewing - keeping validation_status and is_modified unchanged');
+        }
+
+        let paymentsHtml = '';
+        let showPaymentMethod = invoice.payment_method || '';
+        let showPaymentDate = invoice.payment_date ? (window.safeParseDate||function(d){return new Date(d)})(invoice.payment_date).toLocaleDateString('fr-FR') : '';
+        let totalPaid = 0;
+        let remaining = parseFloat(invoice.total_ttc) || 0;
+
+        if (invoice.document_type === 'facture' && (invoice.payment_status === 'partiellement payé' || invoice.payment_status === 'payé')) {
+            try {
+                console.log('💳 [PAYMENT DEBUG MRY] Fetching payments from dbMulti.getInvoicePayments(' + id + ')...');
+                const paymentsData = await window.electron.dbMulti.getInvoicePayments(id);
+                console.log('💳 [PAYMENT DEBUG MRY] NEW DATA (payments table response):', JSON.stringify(paymentsData, null, 2));
+                console.log('💳 [PAYMENT DEBUG MRY] paymentsData.success:', paymentsData?.success);
+                console.log('💳 [PAYMENT DEBUG MRY] paymentsData.payments:', paymentsData?.payments);
+                console.log('💳 [PAYMENT DEBUG MRY] paymentsData.payments.length:', paymentsData?.payments?.length);
+                console.log('💳 [PAYMENT DEBUG MRY] paymentsData.summary:', paymentsData?.summary);
+                
+                let paymentsList = [];
+                if (paymentsData && paymentsData.success && paymentsData.payments && paymentsData.payments.length > 0) {
+                    paymentsList = paymentsData.payments;
+                    totalPaid = paymentsList.reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
+                    const totalDeductions = paymentsList.reduce((sum, p) => sum + parseFloat(p.tva_deduction_amount || 0), 0);
+                    remaining = Math.max(0, (parseFloat(invoice.total_ttc) || 0) - totalPaid - totalDeductions);
+                } else if (invoice.payment_status === 'payé') {
+                    // Fallback to invoice-level payment fields
+                    paymentsList = [{
+                        amount: invoice.total_ttc,
+                        payment_method: invoice.payment_method || 'Non spécifié',
+                        payment_date: invoice.payment_date || invoice.document_date,
+                        notes: 'Paiement complet'
+                    }];
+                    totalPaid = parseFloat(invoice.total_ttc) || 0;
+                    remaining = 0;
+                }
+
+                if (paymentsList.length > 0) {
+                    if (!showPaymentMethod) {
+                        showPaymentMethod = [...new Set(paymentsList.map(p => p.payment_method).filter(Boolean))].join(', ');
+                    }
+                    if (!showPaymentDate) {
+                        const dates = paymentsList.map(p => p.payment_date).filter(Boolean).map(pd => (window.safeParseDate||function(d){return new Date(d)})(pd).toLocaleDateString('fr-FR'));
+                        if (dates.length > 0) showPaymentDate = dates.join(', ');
+                    }
+
+                    const title = invoice.payment_status === 'payé' ? 'Détail des paiements:' : 'Détail des paiements partiels:';
+                    paymentsHtml = `
+                    <div style="margin-top:1rem; border-top:1px solid #3e3e42; padding-top:1rem;">
+                        <h4 style="color:#ccc;font-size:0.95rem;margin:0 0 0.75rem 0;">${title}</h4>
+                        <ul style="list-style:none;padding:0;margin:0;">
+                            ${paymentsList.map(p => `
+                                <li style="background:#2a2a2a;padding:0.75rem;border-radius:6px;margin-bottom:0.5rem;display:flex;justify-content:space-between;align-items:center;">
+                                    <div>
+                                        <div style="color:#fff;font-weight:bold;font-size:1.05rem;">${parseFloat(p.amount).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DH</div>
+                                        <div style="color:#999;font-size:0.8rem;margin-top:0.2rem;">${p.payment_method || 'Non spécifié'}</div>
+                                    </div>
+                                    <div style="text-align:right;">
+                                        <div style="color:#ccc;font-size:0.85rem;">${p.payment_date ? (window.safeParseDate||function(d){return new Date(d)})(p.payment_date).toLocaleDateString('fr-FR') : '-'}</div>
+                                        ${p.tva_deduction ? `<div style="color:#f57f17;font-size:0.75rem;margin-top:0.2rem;">+ RAS TVA: ${parseFloat(p.tva_deduction_amount).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DH</div>` : ''}
+                                    </div>
+                                </li>
+                            `).join('')}
+                        </ul>
+                    </div>
+                    `;
+                }
+            } catch (e) {
+                console.error('Error fetching payments for view:', e);
+            }
+        }
+
+        // Apply fallbacks for display if still empty
+        if (!showPaymentMethod && (invoice.payment_status === 'payé' || invoice.payment_status === 'partiellement payé')) {
+            showPaymentMethod = 'Non spécifié';
+        }
+        if (!showPaymentDate && (invoice.payment_status === 'payé' || invoice.payment_status === 'partiellement payé')) {
+            showPaymentDate = invoice.document_date ? (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR') : '-';
         }
 
         console.log('👁️ [VIEW] Creating overlay and modal...');
@@ -1286,6 +1765,12 @@ window.viewInvoice = async function (id) {
                     <h2 style="color:#fff;margin:0;font-size:1.3rem;font-weight:600;">Détails de la ${typeLabel} #${docNumber}</h2>
                 </div>
                 <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+                    ${isSuperUserMRY ? `
+                    <button id="toggleFeaturedBtn${id}" onclick="toggleFeaturedInModalMRY(${id}, this)" style="padding:0.6rem 1.2rem;background:${invoice.is_featured ? '#ffa726' : '#666'};color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.9rem;font-weight:600;display:flex;align-items:center;gap:0.5rem;transition:all 0.2s;" onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'" data-featured="${invoice.is_featured ? '1' : '0'}">
+                        <span style="font-size:1.1rem;">${invoice.is_featured ? '⭐' : '☆'}</span>
+                        ${invoice.is_featured ? 'Retirer des importantes' : 'Marquer comme importante'}
+                    </button>
+                    ` : ''}
                     ${invoice.validation_status === 'pending' ? `
                     <button onclick="markAsSeenMRY(${id})" style="padding:0.6rem 1.2rem;background:#4caf50;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.9rem;font-weight:600;display:flex;align-items:center;gap:0.5rem;transition:all 0.2s;box-shadow: 0 4px 6px rgba(0,0,0,0.2);" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
@@ -1334,8 +1819,48 @@ window.viewInvoice = async function (id) {
                             <span style="color:#999;font-size:0.9rem;">ICE:</span>
                             <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${invoice.client_ice}</div>
                         </div>
+                        <div style="margin-top:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">IF:</span>
+                            <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${invoice.client_if || ''}</div>
+                        </div>
                     </div>
                 </div>
+
+                ${invoice.document_type === 'facture' ? `
+                <!-- Payment Section -->
+                <div style="margin-bottom:2rem;">
+                    <h3 style="color:#fff;font-size:1.1rem;margin:0 0 1rem 0;font-weight:600;">💳 Paiement</h3>
+                    <div style="background:#1e1e1e;padding:1rem;border-radius:8px;">
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Statut:</span>
+                            <div style="margin-top:0.25rem;">
+                                <span style="padding:0.3rem 0.8rem;border-radius:20px;font-size:0.85rem;font-weight:600;${(invoice.payment_status === 'payé') ? 'background:#1b5e20;color:#4caf50;' : (invoice.payment_status === 'partiellement payé') ? 'background:#f57f17;color:#fff59d;' : 'background:#e65100;color:#ff9800;'}">${(invoice.payment_status === 'payé') ? 'Payé' : (invoice.payment_status === 'partiellement payé') ? 'Paiement Partiel' : 'En attente de paiement'}</span>
+                            </div>
+                        </div>
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Montant Payé:</span>
+                            <div style="color:#4caf50;font-weight:bold;font-size:1.1rem;margin-top:0.25rem;">${totalPaid.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DH</div>
+                        </div>
+                        ${remaining > 0 ? `
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Reste à Payer:</span>
+                            <div style="color:#ff9800;font-weight:bold;font-size:1.1rem;margin-top:0.25rem;">${remaining.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DH</div>
+                        </div>
+                        ` : ''}
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Méthode:</span>
+                            <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${showPaymentMethod || '-'}</div>
+                        </div>
+                        <div style="margin-bottom:0.75rem;">
+                            <span style="color:#999;font-size:0.9rem;">Date de paiement:</span>
+                            <div style="color:#fff;font-weight:500;margin-top:0.25rem;">${showPaymentDate || '-'}</div>
+                        </div>
+                        <div style="margin-top:0.75rem;">
+                            <button onclick="showEditPaymentModalMRY(${invoice.id}, '${(invoice.payment_status || 'en attente de paiement').replace(/'/g, "\\'")}', '${(invoice.payment_method || '').replace(/'/g, "\\'")}', '${(invoice.document_date || '').replace(/'/g, "\\'")}', '${(invoice.payment_date || '').replace(/'/g, "\\'")}', ${invoice.total_ttc || 0}, ${invoice.montant_tva || 0})" style="padding:0.4rem 1rem;background:#1565c0;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.8rem;">Modifier le paiement</button>
+                        </div>
+                    </div>
+                </div>
+                ` : ''}
                 
                 <!-- Document Section -->
                 <div style="margin-bottom:2rem;">
@@ -1384,8 +1909,8 @@ window.viewInvoice = async function (id) {
                                     <tr style="border-bottom:1px solid #3e3e42;">
                                         <td style="padding:0.75rem;color:#fff;word-break:break-word;max-width:400px;overflow-wrap:break-word;white-space:pre-wrap;">${designation}</td>
                                         <td style="padding:0.75rem;text-align:center;color:#fff;white-space:nowrap;">${p.quantite}</td>
-                                        <td style="padding:0.75rem;text-align:right;color:#fff;white-space:nowrap;">${formatNumber(parseFloat(p.prix_unitaire_ht))} DH</td>
-                                        <td style="padding:0.75rem;text-align:right;color:#fff;font-weight:500;white-space:nowrap;">${formatNumber(parseFloat(p.total_ht))} DH</td>
+                                        <td style="padding:0.75rem;text-align:right;color:#fff;white-space:nowrap;">${smartFormatListMRY(parseFloat(p.prix_unitaire_ht))} DH</td>
+                                        <td style="padding:0.75rem;text-align:right;color:#fff;font-weight:500;white-space:nowrap;">${smartFormatListMRY(parseFloat(p.total_ht))} DH</td>
                                     </tr>
                                     `;
         }).join('')}
@@ -1415,11 +1940,26 @@ window.viewInvoice = async function (id) {
                 
                 <!-- Notes Section -->
                 <div style="margin-bottom:2rem;" id="notesSectionMRY${id}">
-                    <h3 style="color:#fff;font-size:1.1rem;margin:0 0 1rem 0;font-weight:600;">📝 Notes</h3>
+                    <h3 style="color:#fff;font-size:1.1rem;margin:0 0 1rem 0;font-weight:600;">📝 Notes (PDF)</h3>
                     <div style="background:#1e1e1e;padding:1rem;border-radius:8px;">
                         <div style="color:#999;font-size:0.9rem;font-style:italic;">Chargement...</div>
                     </div>
                 </div>
+
+                <!-- Private Notes Section (Admin Only) -->
+                ${isSuperUserMRY ? `
+                <div style="margin-bottom:2rem;">
+                    <h3 style="color:#ff9800;font-size:1.1rem;margin:0 0 1rem 0;font-weight:600;display:flex;align-items:center;gap:0.5rem;">
+                        🔒 Notes privées (usage interne uniquement)
+                    </h3>
+                    <div style="background:#1e1e1e;padding:1rem;border-radius:8px;border:2px solid #ff9800;">
+                        <div style="color:#fff;font-size:0.9rem;white-space:pre-wrap;">${invoice.private_notes || 'Aucune note privée'}</div>
+                    </div>
+                    <small style="color:#ff9800;font-size:0.85rem;display:block;margin-top:0.5rem;">
+                        ⚠️ Ces notes sont privées et ne sont JAMAIS affichées dans le PDF généré.
+                    </small>
+                </div>
+                ` : ''}
                 
                 <!-- Attachments Section -->
                 <div style="margin-bottom:2rem;" id="attachmentsSectionMRY${id}">
@@ -1475,12 +2015,31 @@ window.viewInvoice = async function (id) {
         const closeBtn = document.getElementById('closeViewModal');
         console.log('👁️ [VIEW] Close button found:', closeBtn ? 'Yes' : 'No');
 
+        // Helper: update local data and re-render after viewing invoice
+        const _refreshAfterView = () => {
+            const localInv = allInvoices.find(inv => inv.id === id);
+            if (localInv) {
+                localInv.validation_status = 'validated';
+                localInv.is_modified = false;
+            }
+            const filteredInv = filteredInvoices.find(inv => inv.id === id);
+            if (filteredInv) {
+                filteredInv.validation_status = 'validated';
+                filteredInv.is_modified = false;
+            }
+            displayInvoices(filteredInvoices);
+            if (typeof updatePendingCounts === 'function') {
+                setTimeout(() => updatePendingCounts(), 300);
+            }
+        };
+
         if (closeBtn) {
             closeBtn.onclick = () => {
                 console.log('🔴🔴🔴 [CLOSE] Close button clicked from JavaScript event listener!');
                 console.log('🔴 [CLOSE] Overlay exists:', overlay ? 'Yes' : 'No');
                 console.log('🔴 [CLOSE] Overlay parent:', overlay.parentElement ? 'Yes' : 'No');
                 overlay.remove();
+                _refreshAfterView();
                 console.log('🔴 [CLOSE] Overlay removed');
             };
         } else {
@@ -1490,6 +2049,7 @@ window.viewInvoice = async function (id) {
             if (e.target === overlay) {
                 console.log('🔴 [CLOSE] Overlay clicked');
                 overlay.remove();
+                _refreshAfterView();
             }
         };
 
@@ -1531,7 +2091,7 @@ window.viewInvoice = async function (id) {
                     let auditHTML = '<div style="display: flex; flex-direction: column; gap: 12px; max-height: 400px; overflow-y: auto; padding-right: 5px;">';
 
                     // 1. ADD CREATION BLOCK (always first)
-                    const creationDate = new Date(invoice.created_at || invoice.document_date).toLocaleDateString('fr-FR', {
+                    const creationDate = (window.safeParseDate||function(d){return new Date(d)})(invoice.created_at || invoice.document_date).toLocaleDateString('fr-FR', {
                         day: '2-digit', month: '2-digit', year: 'numeric',
                         hour: '2-digit', minute: '2-digit'
                     });
@@ -1564,7 +2124,7 @@ window.viewInvoice = async function (id) {
                     logs.forEach(log => {
                         if (log.action === 'CREATE') return; // Skip creation as we handled it separately
 
-                        const logDate = new Date(log.created_at).toLocaleDateString('fr-FR', {
+                        const logDate = (window.safeParseDate||function(d){return new Date(d)})(log.created_at).toLocaleDateString('fr-FR', {
                             day: '2-digit', month: '2-digit', year: 'numeric',
                             hour: '2-digit', minute: '2-digit'
                         });
@@ -1606,8 +2166,22 @@ window.viewInvoice = async function (id) {
 }
 
 // Edit invoice - Navigate to separate page
-window.editInvoice = function (id) {
+window.editInvoice = async function (id) {
     console.log('✏️ [EDIT] Opening edit page for invoice ID:', id);
+    // Clear highlights immediately (validate + reset is_modified)
+    try {
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        const isAdminViewer = currentUser.email === 'redouanerrebbahi99@gmail.com';
+        if (isAdminViewer) {
+            await window.electron.db.validateInvoice(id, 'validated', currentUser.email || '');
+            const localInv = allInvoices.find(inv => inv.id === id);
+            if (localInv) { localInv.validation_status = 'validated'; localInv.is_modified = false; }
+            const filteredInv = filteredInvoices.find(inv => inv.id === id);
+            if (filteredInv) { filteredInv.validation_status = 'validated'; filteredInv.is_modified = false; }
+            displayInvoices(filteredInvoices);
+            if (typeof updatePendingCounts === 'function') setTimeout(() => updatePendingCounts(), 300);
+        }
+    } catch (e) { console.error('❌ [EDIT] Error clearing highlights:', e); }
     localStorage.setItem('editInvoiceIdMRY', id);
     router.navigate('/edit-invoice-mry');
 }
@@ -1695,7 +2269,7 @@ window.addEditProductRow = function () {
     row.innerHTML = `
         <textarea placeholder="Désignation" rows="2" onkeydown="handleArrowNavigationEdit(event, 0)"></textarea>
         <input type="text" placeholder="Quantité" onchange="recalculateEditTotals()" onkeydown="handleArrowNavigationEdit(event, 1)">
-        <input type="number" step="0.01" placeholder="Prix HT" value="0" onchange="recalculateEditTotals()" onkeydown="handleArrowNavigationEdit(event, 2)">
+        <input type="number" step="any" placeholder="Prix HT" value="0" onchange="recalculateEditTotals()" onkeydown="handleArrowNavigationEdit(event, 2)">
         <button type="button" onclick="this.closest('.edit-product-row').remove(); recalculateEditTotals()">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
@@ -1899,7 +2473,8 @@ async function handleEditSubmit(e, invoiceId) {
         const updateData = {
             client: {
                 nom: document.getElementById('editClientNom').value,
-                ICE: document.getElementById('editClientICE').value
+                ICE: document.getElementById('editClientICE').value,
+                IF: document.getElementById('editClientIF')?.value || ''
             },
             document: documentData,
             products,
@@ -2383,7 +2958,7 @@ window.convertInvoiceType = async function (invoiceId, currentType) {
             },
             document: {
                 type: newType,
-                date: invoice.document_date || new Date().toISOString().split('T')[0],
+                date: invoice.document_date || (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]),
                 numero: newType === 'facture' ? newNumero : null,
                 numero_devis: newType === 'devis' ? newNumero : null,
                 numero_Order: newType === 'facture' ? (newNumeroOrder || null) : null,
@@ -2399,7 +2974,7 @@ window.convertInvoiceType = async function (invoiceId, currentType) {
             })),
             totals: {
                 total_ht: invoice.total_ht || 0,
-                tva_rate: invoice.tva_rate || 20,
+                tva_rate: (invoice.tva_rate !== undefined && invoice.tva_rate !== null && invoice.tva_rate !== '') ? invoice.tva_rate : 20,
                 montant_tva: invoice.montant_tva || 0,
                 total_ttc: invoice.total_ttc || 0
             }
@@ -2459,8 +3034,14 @@ window.openAttachment = async function (attachmentId) {
 
         if (result.success && result.data) {
             const attachment = result.data;
-            if (attachment.file_path) {
-                // Open from disk
+            if (attachment.file_url) {
+                // ✅ Online URL
+                await window.electron.attachments.openUrl(attachment.file_url);
+            } else if (attachment.file_path && attachment.file_path.startsWith('http')) {
+                // ✅ file_path contains online URL
+                await window.electron.attachments.openUrl(attachment.file_path);
+            } else if (attachment.file_path) {
+                // Legacy: local file
                 await window.electron.attachments.open(attachment.file_path);
             } else if (attachment.file_data) {
                 // Fallback for non-migrated BLOBs (stored as base64 in this module)
@@ -2504,12 +3085,13 @@ window.deleteAttachment = async function (attachmentId, invoiceId) {
     try {
         // Get attachment to find path
         const attResult = await window.electron.db.getAttachment(attachmentId);
-        const pathToDelete = (attResult.success && attResult.data) ? attResult.data.file_path : null;
+        const att = (attResult.success && attResult.data) ? attResult.data : null;
+        const pathToDelete = att && att.file_path && !att.file_path.startsWith('http') ? att.file_path : null;
 
         const result = await window.electron.db.deleteAttachment(attachmentId);
 
         if (result.success) {
-            // Delete from disk if path exists
+            // Delete local file only if it's a local path (not an online URL)
             if (pathToDelete) {
                 await window.electron.attachments.delete(pathToDelete);
             }
@@ -2558,43 +3140,59 @@ window.addNewAttachment = async function (invoiceId) {
                     continue;
                 }
 
-                // 1. Read file and save to disk
+                // 1. Read file and upload to server
                 const arrayBuffer = await file.arrayBuffer();
                 const uint8Array = new Uint8Array(arrayBuffer);
 
-                const saveResult = await window.electron.attachments.save({
+                const uploadResult = await window.electron.attachments.uploadToServer({
                     company: 'MRY',
                     filename: file.name,
-                    data: uint8Array
+                    data: uint8Array,
+                    mimeType: file.type
                 });
 
-                if (!saveResult.success) throw new Error(saveResult.error);
+                if (!uploadResult.success) throw new Error(uploadResult.error);
 
-                // 2. Add to DB with path
+                // 2. Add to DB with online URL
                 const result = await window.electron.db.addAttachment(
                     invoiceId,
                     file.name,
                     file.type,
-                    null, // No BLOB for new files
-                    saveResult.filePath,
+                    null, // No BLOB
+                    uploadResult.file_url, // Online URL
                     file.size
                 );
 
                 if (result.success) {
-                    console.log('✅ Attachment saved to disk and DB:', file.name);
+                    console.log('✅ Attachment uploaded to server and saved to DB:', file.name);
                 } else {
-                    // Cleanup file if DB fails
-                    await window.electron.attachments.delete(saveResult.filePath);
-                    console.error('❌ Failed to upload:', file.name, result.error);
+                    console.error('❌ Failed to save to DB:', file.name, result.error);
                 }
             }
 
             window.notify.success('Succès', 'Fichier(s) ajouté(s) avec succès', 3000);
 
-            // Refresh specifically the attachments section
+            // Fetch updated invoice data from database to get correct attachment_count
+            const updatedResult = await window.electron.db.getInvoiceById(invoiceId);
+            if (updatedResult.success && updatedResult.data) {
+                const correctCount = updatedResult.data.attachment_count || 0;
+                
+                // Update local state with correct count from database
+                const inv = allInvoices.find(i => i.id == invoiceId);
+                if (inv) {
+                    inv.attachment_count = correctCount;
+                }
+                const filteredInv = filteredInvoices.find(i => i.id == invoiceId);
+                if (filteredInv) {
+                    filteredInv.attachment_count = correctCount;
+                }
+            }
+
+            // Refresh specifically the attachments section in modal
             refreshAttachmentsMRY(invoiceId);
-            // Refresh main table
-            loadInvoices();
+            
+            // Re-render the display with updated data (no full reload needed)
+            displayInvoices(filteredInvoices);
 
         } catch (error) {
             console.error('Error uploading attachments:', error);
@@ -2681,8 +3279,8 @@ async function loadMRYSignature() {
         const img = new Image();
         img.onload = () => {
             const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0);
             resolve(canvas.toDataURL('image/png'));
@@ -2830,7 +3428,7 @@ async function showMRYPDFCustomizationModal(invoice) {
     });
 }
 
-window.downloadInvoicePDF = async function (invoiceId) {
+window.downloadInvoicePDF = async function (invoiceId, returnBlob = false, options = {}) {
     try {
         console.log('📥 Generating PDF for invoice:', invoiceId);
 
@@ -2843,25 +3441,38 @@ window.downloadInvoicePDF = async function (invoiceId) {
 
         const invoice = result.data;
 
-        // Show consolidated customization modal
-        const customParams = await showMRYPDFCustomizationModal(invoice);
-        if (!customParams) {
-            console.log('❌ User cancelled PDF generation');
-            return;
-        }
+        const skipModals = options.skipModals || false;
+        let includeSignature, includeZeroProducts, notesFontSize;
 
-        console.log('⚙️ PDF Custom Parameters:', customParams);
-
-        // Apply parameters
-        if (invoice.document_type === 'facture') {
-            if (!customParams.includeOrder) {
+        if (skipModals) {
+            // Bulk download: apply options directly without modals
+            if (!options.includeOrder) {
                 invoice.document_numero_Order = null;
             }
-        }
+            includeSignature = options.includeSignature || false;
+            includeZeroProducts = options.includeZeroProducts || false;
+            notesFontSize = options.selectedFontSize || 'medium';
+        } else {
+            // Show consolidated customization modal
+            const customParams = await showMRYPDFCustomizationModal(invoice);
+            if (!customParams) {
+                console.log('❌ User cancelled PDF generation');
+                return;
+            }
 
-        const includeSignature = customParams.includeSignature;
-        const includeZeroProducts = customParams.includeZero;
-        const notesFontSize = customParams.notesFontSize;
+            console.log('⚙️ PDF Custom Parameters:', customParams);
+
+            // Apply parameters
+            if (invoice.document_type === 'facture') {
+                if (!customParams.includeOrder) {
+                    invoice.document_numero_Order = null;
+                }
+            }
+
+            includeSignature = customParams.includeSignature;
+            includeZeroProducts = customParams.includeZero;
+            notesFontSize = customParams.notesFontSize;
+        }
 
         console.log('📄 Continuing with PDF generation...');
         // Mark products with zero values for special display
@@ -2880,12 +3491,15 @@ window.downloadInvoicePDF = async function (invoiceId) {
         // Load signature image
         const signatureImgMRY = await loadMRYSignature();
 
+        // Load editable PDF text
+        const pdfText = await window.loadCompanyPdfText('MRY');
+
         // Colors
         const blueColor = [33, 97, 140]; // #21618C
         const greenColor = [16, 172, 132]; // #10AC84
         const orangeColor = [255, 152, 0]; // #FF9800
 
-        const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         // Function to add header to any page
         const addHeader = (isFirstPage = true) => {
@@ -2905,14 +3519,14 @@ window.downloadInvoicePDF = async function (invoiceId) {
             doc.setFontSize(18);
             doc.setTextColor(...blueColor);
             doc.setFont(undefined, 'bold');
-            doc.text('MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
+            doc.text(pdfText.company_name || 'MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
 
             doc.setFontSize(10);
             doc.setFont(undefined, 'normal');
             doc.setTextColor(0, 0, 0);
-            doc.text('TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
-            doc.text('VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
-            doc.text('VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
+            doc.text(pdfText.header_line1 || 'TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
+            doc.text(pdfText.header_line2 || 'VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
+            doc.text(pdfText.header_line3 || 'VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
 
             // Client Info
             doc.setFontSize(11);
@@ -2961,16 +3575,16 @@ window.downloadInvoicePDF = async function (invoiceId) {
             // Add signature image above footer (right side)
             // Add signature image above footer (right side) - ONLY FOR DEVIS AND IF USER APPROVED
             if (signatureImgMRY && invoice.document_type === 'devis' && includeSignature) {
-                doc.addImage(signatureImgMRY, 'PNG', 140, 235, 60, 30);
+                doc.addImage(signatureImgMRY, 'PNG', 135, 230, 57, 40);
             }
 
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(7);
             doc.setFont(undefined, 'normal');
-            doc.text('NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 275);
-            doc.text('R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANQ', 15, 279);
-            doc.text('AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 283);
-            doc.text('EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 287);
+            doc.text(pdfText.footer_line1 || 'NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 105, 275, { align: 'center' });
+            doc.text(pdfText.footer_line2 || 'R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANK', 105, 279, { align: 'center' });
+            doc.text(pdfText.footer_line3 || 'AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 105, 283, { align: 'center' });
+            doc.text(pdfText.footer_line4 || 'EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 105, 287, { align: 'center' });
 
             // Page numbering
             if (pageNum && totalPages) {
@@ -3171,7 +3785,13 @@ window.downloadInvoicePDF = async function (invoiceId) {
         doc.setFont(undefined, 'italic');
         const amountInWords = numberToFrenchWords(invoice.total_ttc);
         const docTypeText = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
-        doc.text(`La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`, 15, currentY, { maxWidth: 180 });
+        const amountText = `La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`;
+        const amountLines = doc.splitTextToSize(amountText, 180);
+        
+        amountLines.forEach(line => {
+            doc.text(line, 15, currentY);
+            currentY += 4.5;
+        });
 
         // Add notes if any
         const noteResult = await window.electron.db.getNote(invoiceId);
@@ -3185,7 +3805,7 @@ window.downloadInvoicePDF = async function (invoiceId) {
             };
             const selectedFont = fontSizeMap[notesFontSize] || fontSizeMap['medium'];
 
-            currentY += 15;
+            currentY += 10;
             doc.setFontSize(8);
             doc.setFont(undefined, 'bold');
             doc.setTextColor(96, 125, 139);
@@ -3238,13 +3858,20 @@ window.downloadInvoicePDF = async function (invoiceId) {
         } else {
             filename = `Facture_${invoice.document_numero || invoice.id}_${invoice.client_nom}_${companyName}.pdf`;
         }
-        doc.save(filename);
-
-        window.notify.success('Succès', 'PDF téléchargé avec succès', 3000);
+        // Return blob for bulk download OR save PDF for single download
+        if (returnBlob) {
+            return doc.output('blob');
+        } else {
+            doc.save(filename);
+            window.notify.success('Succès', 'PDF téléchargé avec succès', 3000);
+        }
 
     } catch (error) {
         console.error('❌ Error generating PDF:', error);
-        window.notify.error('Erreur', 'Impossible de générer le PDF: ' + error.message, 4000);
+        if (!returnBlob) {
+            window.notify.error('Erreur', 'Impossible de générer le PDF: ' + error.message, 4000);
+        }
+        return null;
     }
 }
 
@@ -3339,12 +3966,15 @@ window.downloadBonDeTravauxPDF = async function (invoiceId) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
+        // Load editable PDF text
+        const pdfTextBon = await window.loadCompanyPdfText('MRY');
+
         // Colors
         const blueColor = [33, 97, 140];
         const greenColor = [16, 172, 132];
         const purpleColor = [156, 39, 176]; // For "Bon de travaux"
 
-        const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+        const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
 
         // Function to add header
         const addHeader = (isFirstPage = true) => {
@@ -3364,14 +3994,14 @@ window.downloadBonDeTravauxPDF = async function (invoiceId) {
             doc.setFontSize(18);
             doc.setTextColor(...blueColor);
             doc.setFont(undefined, 'bold');
-            doc.text('MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
+            doc.text(pdfTextBon.company_name || 'MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
 
             doc.setFontSize(10);
             doc.setFont(undefined, 'normal');
             doc.setTextColor(0, 0, 0);
-            doc.text('TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
-            doc.text('VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
-            doc.text('VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
+            doc.text(pdfTextBon.header_line1 || 'TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
+            doc.text(pdfTextBon.header_line2 || 'VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
+            doc.text(pdfTextBon.header_line3 || 'VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
 
             // Client Info
             doc.setFontSize(11);
@@ -3405,10 +4035,10 @@ window.downloadBonDeTravauxPDF = async function (invoiceId) {
             doc.setTextColor(0, 0, 0);
             doc.setFontSize(7);
             doc.setFont(undefined, 'normal');
-            doc.text('NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 275);
-            doc.text('R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANQ', 15, 279);
-            doc.text('AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 283);
-            doc.text('EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 287);
+            doc.text(pdfTextBon.footer_line1 || 'NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 275);
+            doc.text(pdfTextBon.footer_line2 || 'R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANK', 15, 279);
+            doc.text(pdfTextBon.footer_line3 || 'AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 283);
+            doc.text(pdfTextBon.footer_line4 || 'EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 287);
 
             // Page numbering
             if (pageNum && totalPages) {
@@ -3824,28 +4454,61 @@ window.selectOrganization = function (element, value) {
     element.querySelector('input').checked = true;
 };
 
-// Show Order selection modal before download for MRY
+// Show unified options modal before bulk download for MRY - ALL options in ONE modal
 window.showOrderSelectionModalBeforeDownloadMRY = function (selectedIds, organizationType) {
     const selectionOverlay = document.createElement('div');
     selectionOverlay.className = 'custom-modal-overlay';
     selectionOverlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.95);z-index:10000;display:flex;align-items:center;justify-content:center;';
 
     selectionOverlay.innerHTML = `
-        <div class="custom-modal">
+        <div class="custom-modal" style="max-width:500px;">
             <div class="custom-modal-header">
-                <span class="custom-modal-icon info">📋</span>
-                <h3 class="custom-modal-title">Options d'affichage PDF</h3>
+                <span class="custom-modal-icon info">⚙️</span>
+                <h3 class="custom-modal-title">Paramètres de téléchargement</h3>
+                <p style="color:#999;font-size:0.85rem;margin-top:0.5rem;">${selectedIds.length} facture(s) sélectionnée(s)</p>
             </div>
-            <div class="custom-modal-body">
-                <p style="margin-bottom:1.25rem;color:#e0e0e0;font-size:0.95rem;">Choisissez les informations à afficher dans les PDFs:</p>
-                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #2196F3;border-radius:10px;transition:all 0.2s ease;">
+            <div class="custom-modal-body" style="max-height:60vh;overflow-y:auto;">
+                <p style="margin-bottom:1.25rem;color:#e0e0e0;font-size:0.95rem;font-weight:600;">Ces paramètres seront appliqués à TOUS les PDFs:</p>
+                
+                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;transition:all 0.2s ease;margin-bottom:0.75rem;">
                     <input type="checkbox" id="includeOrderCheckboxDownloadMRY" checked style="width:20px;height:20px;margin-right:1rem;cursor:pointer;accent-color:#2196F3;">
-                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">
-                        Afficher les N° Order dans les PDFs
-                    </span>
+                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">📋 Afficher les N° Order</span>
                 </label>
+
+                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;transition:all 0.2s ease;margin-bottom:0.75rem;">
+                    <input type="checkbox" id="includeSignatureCheckboxDownloadMRY" checked style="width:20px;height:20px;margin-right:1rem;cursor:pointer;accent-color:#2196F3;">
+                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">✍️ Inclure la signature (pour DEVIS)</span>
+                </label>
+
+                <label style="display:flex;align-items:center;cursor:pointer;padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;transition:all 0.2s ease;margin-bottom:0.75rem;">
+                    <input type="checkbox" id="includeZeroProductsCheckboxDownloadMRY" style="width:20px;height:20px;margin-right:1rem;cursor:pointer;accent-color:#2196F3;">
+                    <span style="font-size:0.95rem;color:#e0e0e0;font-weight:500;">0️⃣ Afficher les produits avec quantité/prix = 0</span>
+                </label>
+
+                <div style="padding:1rem;background:#1e1e1e;border:2px solid #3e3e42;border-radius:10px;margin-bottom:0.75rem;">
+                    <label style="display:block;margin-bottom:0.8rem;color:#e0e0e0;font-weight:600;font-size:0.95rem;">🔤 Taille de police des Notes:</label>
+                    <div style="display:flex;gap:0.5rem;background:#2d2d30;padding:0.5rem;border-radius:8px;">
+                        <label style="flex:1;display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:0.5rem;border-radius:6px;transition:all 0.2s;">
+                            <input type="radio" name="fontSizeBulkDownloadMRY" value="small" style="margin-bottom:0.4rem;cursor:pointer;">
+                            <span style="font-size:0.75rem;color:#999;">Petit</span>
+                        </label>
+                        <label style="flex:1;display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:0.5rem;border-radius:6px;transition:all 0.2s;background:#3e3e42;">
+                            <input type="radio" name="fontSizeBulkDownloadMRY" value="medium" checked style="margin-bottom:0.4rem;cursor:pointer;">
+                            <span style="font-size:0.85rem;color:#fff;">Moyen</span>
+                        </label>
+                        <label style="flex:1;display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:0.5rem;border-radius:6px;transition:all 0.2s;">
+                            <input type="radio" name="fontSizeBulkDownloadMRY" value="large" style="margin-bottom:0.4rem;cursor:pointer;">
+                            <span style="font-size:0.95rem;color:#999;">Grand</span>
+                        </label>
+                        <label style="flex:1;display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:0.5rem;border-radius:6px;transition:all 0.2s;">
+                            <input type="radio" name="fontSizeBulkDownloadMRY" value="xlarge" style="margin-bottom:0.4rem;cursor:pointer;">
+                            <span style="font-size:1.05rem;color:#999;">Très G.</span>
+                        </label>
+                    </div>
+                </div>
             </div>
             <div class="custom-modal-footer">
+                <button class="custom-modal-btn secondary" id="cancelBtnDownloadMRY" style="padding:0.75rem 2rem;font-size:1rem;">Annuler</button>
                 <button class="custom-modal-btn primary" id="continueBtnDownloadMRY" style="padding:0.75rem 2rem;font-size:1rem;">Télécharger</button>
             </div>
         </div>
@@ -3853,28 +4516,39 @@ window.showOrderSelectionModalBeforeDownloadMRY = function (selectedIds, organiz
 
     document.body.appendChild(selectionOverlay);
 
-    const orderCheckbox = selectionOverlay.querySelector('#includeOrderCheckboxDownloadMRY');
-    const continueBtn = selectionOverlay.querySelector('#continueBtnDownloadMRY');
-
-    continueBtn.addEventListener('click', async () => {
-        const includeOrder = orderCheckbox.checked;
-
-        console.log('✅ [MRY DOWNLOAD] Include Order:', includeOrder);
-
-        selectionOverlay.remove();
-
-        await startBulkDownload(selectedIds, organizationType, includeOrder);
+    const fontSizeRadios = selectionOverlay.querySelectorAll('input[name="fontSizeBulkDownloadMRY"]');
+    fontSizeRadios.forEach(radio => {
+        radio.addEventListener('change', (e) => {
+            fontSizeRadios.forEach(r => {
+                r.parentElement.style.background = 'transparent';
+                r.parentElement.querySelector('span').style.color = '#999';
+            });
+            if (e.target.checked) {
+                e.target.parentElement.style.background = '#3e3e42';
+                e.target.parentElement.querySelector('span').style.color = '#fff';
+            }
+        });
     });
+
+    selectionOverlay.querySelector('#continueBtnDownloadMRY').addEventListener('click', async () => {
+        const opts = {
+            includeOrder: selectionOverlay.querySelector('#includeOrderCheckboxDownloadMRY').checked,
+            includeSignature: selectionOverlay.querySelector('#includeSignatureCheckboxDownloadMRY').checked,
+            includeZeroProducts: selectionOverlay.querySelector('#includeZeroProductsCheckboxDownloadMRY').checked,
+            selectedFontSize: selectionOverlay.querySelector('input[name="fontSizeBulkDownloadMRY"]:checked').value
+        };
+        console.log('✅ [MRY BULK DOWNLOAD] Options:', opts);
+        selectionOverlay.remove();
+        await startBulkDownload(selectedIds, organizationType, opts);
+    });
+
+    selectionOverlay.querySelector('#cancelBtnDownloadMRY').addEventListener('click', () => selectionOverlay.remove());
 
     selectionOverlay.addEventListener('click', (e) => {
-        if (e.target === selectionOverlay) {
-            const includeOrder = orderCheckbox.checked;
-            selectionOverlay.remove();
-            startBulkDownload(selectedIds, organizationType, includeOrder);
-        }
+        if (e.target === selectionOverlay) selectionOverlay.remove();
     });
 
-    setTimeout(() => continueBtn.focus(), 100);
+    setTimeout(() => selectionOverlay.querySelector('#continueBtnDownloadMRY').focus(), 100);
 };
 
 // Load JSZip library
@@ -3896,29 +4570,42 @@ async function loadJSZip() {
     });
 }
 
-// Start bulk download
-window.startBulkDownload = async function (selectedIds, organizationType, includeOrder = true) {
+// Start bulk download with loading indicator and progress bar
+window.startBulkDownload = async function (selectedIds, organizationType, options = {}) {
     try {
+        const {
+            includeOrder = true,
+            includeSignature = true,
+            includeZeroProducts = false,
+            selectedFontSize = 'medium'
+        } = options;
 
         // Close modal
         document.querySelector('.modal-overlay')?.remove();
 
-        // Show progress notification
-        window.notify.info('Téléchargement', `Génération de ${selectedIds.length} PDF(s)...`, 10000);
-
-        // Get all selected invoices data
-        const invoicesData = [];
-        for (const id of selectedIds) {
-            const result = await window.electron.db.getInvoiceById(id);
-            if (result.success && result.data) {
-                invoicesData.push(result.data);
-            }
-        }
-
-        if (invoicesData.length === 0) {
-            window.notify.error('Erreur', 'Aucune facture trouvée', 3000);
-            return;
-        }
+        // Create loading overlay with progress bar
+        const loadingOverlay = document.createElement('div');
+        loadingOverlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.95);z-index:10001;display:flex;align-items:center;justify-content:center;';
+        loadingOverlay.innerHTML = `
+            <div style="background:#2d2d30;border-radius:12px;padding:2rem;max-width:400px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.9);">
+                <div style="text-align:center;margin-bottom:1.5rem;">
+                    <div style="font-size:3rem;margin-bottom:0.5rem;animation:spinMRY 1s linear infinite;">⚙️</div>
+                    <h3 style="color:#fff;margin:0;font-size:1.2rem;font-weight:600;">Téléchargement en cours</h3>
+                    <p style="color:#999;margin-top:0.5rem;font-size:0.9rem;">Génération des PDFs...</p>
+                </div>
+                <div style="margin-bottom:1rem;">
+                    <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem;">
+                        <span style="color:#e0e0e0;font-size:0.9rem;">Progression</span>
+                        <span id="progressTextMRY" style="color:#2196F3;font-size:0.9rem;font-weight:600;">0/${selectedIds.length}</span>
+                    </div>
+                    <div style="background:#1e1e1e;border-radius:8px;height:8px;overflow:hidden;border:1px solid #3e3e42;">
+                        <div id="progressBarMRY" style="background:linear-gradient(90deg, #2196F3, #21CBF3);height:100%;width:0%;transition:width 0.3s ease;"></div>
+                    </div>
+                </div>
+                <style>@keyframes spinMRY { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }</style>
+            </div>
+        `;
+        document.body.appendChild(loadingOverlay);
 
         // Load libraries
         if (typeof window.jspdf === 'undefined') {
@@ -3928,68 +4615,82 @@ window.startBulkDownload = async function (selectedIds, organizationType, includ
 
         // Create ZIP file
         const zip = new JSZip();
-        const timestamp = new Date().toISOString().split('T')[0];
+        const timestamp = (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]);
         const folderName = `Factures_Export_${timestamp}`;
 
-        // Generate all PDFs and add to ZIP
         let successCount = 0;
+        const progressText = loadingOverlay.querySelector('#progressTextMRY');
+        const progressBar = loadingOverlay.querySelector('#progressBarMRY');
 
-        for (const invoice of invoicesData) {
+        for (let index = 0; index < selectedIds.length; index++) {
+            const id = selectedIds[index];
             try {
-                const pdfBlob = await generateSinglePDFBlob(invoice, organizationType, folderName, includeOrder);
+                // Use the EXACT SAME function as single download with skipModals
+                const pdfBlob = await window.downloadInvoicePDF(id, true, {
+                    includeOrder,
+                    includeSignature,
+                    includeZeroProducts,
+                    selectedFontSize,
+                    skipModals: true
+                });
 
-                // Organize in folders based on type
-                const invoiceDate = new Date(invoice.document_date);
+                if (!pdfBlob) continue;
+
+                const result = await window.electron.db.getInvoiceById(id);
+                if (!result.success || !result.data) continue;
+                const invoice = result.data;
+
+                const invoiceDate = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date);
                 const yearMonth = `${invoiceDate.getFullYear()}-${String(invoiceDate.getMonth() + 1).padStart(2, '0')}`;
                 const clientName = invoice.client_nom.replace(/[^a-zA-Z0-9]/g, '_');
                 const numero = (invoice.document_numero || invoice.document_numero_devis || invoice.id).replace(/\//g, '_');
 
-                // Determine document type folder
                 const docType = invoice.document_type === 'facture' ? 'Factures' : 'Devis';
                 const docPrefix = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
                 const filename = `${docPrefix}_${numero}_${clientName}.pdf`;
 
                 let zipPath = '';
                 if (organizationType === 'client-month-type') {
-                    // Client → Mois → Type
                     zipPath = `${clientName}/${yearMonth}/${docType}/${filename}`;
                 } else if (organizationType === 'client-type-month') {
-                    // Client → Type → Mois
                     zipPath = `${clientName}/${docType}/${yearMonth}/${filename}`;
                 } else if (organizationType === 'type-month-client') {
-                    // Type → Mois → Client
                     zipPath = `${docType}/${yearMonth}/${clientName}/${filename}`;
                 } else if (organizationType === 'type-client-month') {
-                    // Type → Client → Mois
                     zipPath = `${docType}/${clientName}/${yearMonth}/${filename}`;
                 } else if (organizationType === 'month-type-client') {
-                    // Mois → Type → Client
                     zipPath = `${yearMonth}/${docType}/${clientName}/${filename}`;
                 } else if (organizationType === 'month-client-type') {
-                    // Mois → Client → Type
                     zipPath = `${yearMonth}/${clientName}/${docType}/${filename}`;
                 } else {
-                    // Tout dans un dossier (flat)
                     zipPath = `${docType}/${filename}`;
                 }
 
                 zip.file(zipPath, pdfBlob);
                 successCount++;
+
+                // Update progress
+                const progress = ((index + 1) / selectedIds.length) * 100;
+                progressBar.style.width = progress + '%';
+                progressText.textContent = `${index + 1}/${selectedIds.length}`;
             } catch (error) {
-                console.error(`Error generating PDF for invoice ${invoice.id}:`, error);
+                console.error(`Error generating PDF for invoice ${id}:`, error);
             }
         }
 
-        // Generate and download ZIP
-        window.notify.info('Téléchargement', 'Création du fichier ZIP...', 3000);
+        // Update loading text
+        loadingOverlay.querySelector('h3').textContent = 'Création du fichier ZIP...';
+        loadingOverlay.querySelector('p').textContent = 'Compression en cours...';
+
         const zipBlob = await zip.generateAsync({ type: 'blob' });
 
-        // Download ZIP file
         const link = document.createElement('a');
         link.href = URL.createObjectURL(zipBlob);
         link.download = `${folderName}.zip`;
         link.click();
         URL.revokeObjectURL(link.href);
+
+        loadingOverlay.remove();
 
         window.notify.success('Succès', `${successCount} PDF(s) téléchargé(s) dans ${folderName}.zip`, 4000);
 
@@ -4004,25 +4705,39 @@ window.startBulkDownload = async function (selectedIds, organizationType, includ
     }
 };
 
-// Generate single PDF as Blob (for ZIP)
+// Generate single PDF as Blob (for ZIP) - using the same logic as downloadInvoicePDF
 async function generateSinglePDFBlob(invoice, organizationType, folderName, includeOrder = true) {
-    // This will use the same PDF generation logic as downloadInvoicePDF
-    // but with custom filename based on organization type and includeOrder parameter
+    // Use the exact same PDF generation logic as downloadInvoicePDF
+    // Create a temporary invoice object with includeOrder setting
+    const tempInvoice = { ...invoice };
+    
+    // Apply includeOrder setting
+    if (invoice.document_type === 'facture' && !includeOrder) {
+        tempInvoice.document_numero_Order = null;
+    }
 
-    // For bulk PDF, always hide zero values (no prompt)
-    const showZeroValues = false;
+    // For bulk download, use default settings
+    const includeSignature = invoice.document_type === 'devis'; // Include signature for devis
+    const includeZeroProducts = false; // Don't include zero products in bulk
+    const notesFontSize = 'medium'; // Default font size
+
+    // Load signature
+    const signatureImgMRY = await loadMRYSignature();
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
+
+    // Load editable PDF text
+    const pdfText = await window.loadCompanyPdfText('MRY');
 
     // Colors
     const blueColor = [33, 97, 140];
     const greenColor = [16, 172, 132];
     const orangeColor = [255, 152, 0];
-    const dateStr = new Date(invoice.document_date).toLocaleDateString('fr-FR');
+    const dateStr = (window.safeParseDate||function(d){return new Date(d)})(tempInvoice.document_date).toLocaleDateString('fr-FR');
 
-    // Add header function (same as before)
-    const addHeader = () => {
+    // Function to add header to any page (same as downloadInvoicePDF)
+    const addHeader = (isFirstPage = true) => {
         try {
             const logoImg = document.querySelector('img[src*="mry.png"]') ||
                 document.querySelector('img[data-asset="mry"]') ||
@@ -4035,14 +4750,14 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
         doc.setFontSize(18);
         doc.setTextColor(...blueColor);
         doc.setFont(undefined, 'bold');
-        doc.text('MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
+        doc.text(pdfText.company_name || 'MRY TRAV SARL (AU)', 105, 20, { align: 'center' });
 
         doc.setFontSize(10);
         doc.setFont(undefined, 'normal');
         doc.setTextColor(0, 0, 0);
-        doc.text('TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
-        doc.text('VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
-        doc.text('VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
+        doc.text(pdfText.header_line1 || 'TRAVAUX DIVERS DE CONSTRUCTION', 105, 27, { align: 'center' });
+        doc.text(pdfText.header_line2 || 'VENTE DE MATERIAUX DE CONSTRUCTION', 105, 32, { align: 'center' });
+        doc.text(pdfText.header_line3 || 'VENTE DE QUINCAILLERIE & DE DROGUERIE', 105, 37, { align: 'center' });
 
         doc.setFontSize(11);
         doc.setFont(undefined, 'bold');
@@ -4084,14 +4799,26 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
         }
     };
 
-    const addFooter = () => {
+    const addFooter = (pageNum, totalPages) => {
+        // Add signature image above footer (right side) - ONLY FOR DEVIS AND IF USER APPROVED
+        if (signatureImgMRY && tempInvoice.document_type === 'devis' && includeSignature) {
+            doc.addImage(signatureImgMRY, 'PNG', 135, 230, 57, 40);
+        }
+
         doc.setTextColor(0, 0, 0);
         doc.setFontSize(7);
         doc.setFont(undefined, 'normal');
-        doc.text('NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 15, 280);
-        doc.text('R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANQ', 15, 284);
-        doc.text('AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 15, 288);
-        doc.text('EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 15, 292);
+        doc.text(pdfText.footer_line1 || 'NIF : 25077370  TP : 51200166  R.C : 23181  CNSS : 5679058  ICE : 002036664000051', 105, 275, { align: 'center' });
+        doc.text(pdfText.footer_line2 || 'R.I.B : 007 720 0005973000000519 74  ATTIJARI WAFA BANK', 105, 279, { align: 'center' });
+        doc.text(pdfText.footer_line3 || 'AV, BNI IDDER RUE 14 N°10 COELMA - TÉTOUAN.', 105, 283, { align: 'center' });
+        doc.text(pdfText.footer_line4 || 'EMAIL: errbahiabderrahim@gmail.com  TEL : 0661307323', 105, 287, { align: 'center' });
+
+        // Page numbering
+        if (pageNum && totalPages) {
+            doc.setFontSize(8);
+            doc.setTextColor(128, 128, 128);
+            doc.text(`Page ${pageNum} / ${totalPages}`, 105, 293, { align: 'center' });
+        }
     };
 
     addHeader();
@@ -4113,22 +4840,23 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
     doc.setFont(undefined, 'normal');
     doc.setFontSize(9);
 
-    let pageCount = 0;
+    let pageCount = 1;
+    const pages = [];
 
-    invoice.products.forEach((product, index) => {
+    tempInvoice.products.forEach((product, index) => {
         const designation = product.designation || '';
         const lines = doc.splitTextToSize(designation, 85);
         const rowHeight = Math.max(8, (lines.length * 4.5) + 4);
 
         if (currentY + rowHeight > 215) {
-            addFooter();
+            pages.push(pageCount);
             doc.addPage();
             addHeader();
             pageCount++;
 
             // Re-draw table header on new page
             let newStartY = 80;
-            if (invoice.document_numero_Order) newStartY += 7;
+            if (tempInvoice.document_numero_Order) newStartY += 7;
 
             doc.setFillColor(...blueColor);
             doc.rect(15, newStartY, 180, 8, 'F');
@@ -4220,7 +4948,13 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
     doc.setFont(undefined, 'italic');
     const amountInWords = numberToFrenchWords(invoice.total_ttc);
     const docTypeText = invoice.document_type === 'facture' ? 'Facture' : 'Devis';
-    doc.text(`La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`, 15, currentY, { maxWidth: 180 });
+    const amountText = `La Présente ${docTypeText} est Arrêtée à la somme de : ${amountInWords}`;
+    const amountLines = doc.splitTextToSize(amountText, 180);
+    
+    amountLines.forEach(line => {
+        doc.text(line, 15, currentY);
+        currentY += 4.5;
+    });
 
     // Add notes if invoice has an id (for bulk download, notes might not be loaded)
     if (invoice.id) {
@@ -4241,11 +4975,12 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
                 let lineY = currentY + 4;
                 for (let i = 0; i < noteLines.length; i++) {
                     if (lineY > footerTopY) {
-                        addFooter();
+                        pages.push(pageCount);
                         doc.addPage();
                         addHeader();
+                        pageCount++;
                         // start continuation on new page below header
-                        const notesStartY = invoice.document_numero_Order ? 95 : 88;
+                        const notesStartY = tempInvoice.document_numero_Order ? 95 : 88;
                         doc.setFontSize(8);
                         doc.setFont(undefined, 'bold');
                         doc.setTextColor(96, 125, 139);
@@ -4264,7 +4999,14 @@ async function generateSinglePDFBlob(invoice, organizationType, folderName, incl
         }
     }
 
-    addFooter();
+    // Add page numbering to all pages
+    pages.push(pageCount);
+    const totalPages = pages.length;
+
+    for (let i = 0; i < totalPages; i++) {
+        doc.setPage(i + 1);
+        addFooter(i + 1, totalPages);
+    }
 
     // Return PDF as Blob instead of downloading
     return doc.output('blob');
@@ -4353,28 +5095,106 @@ window.importDatabaseMRY = async function () {
     }
 }
 
+// Toggle Featured Status MRY (from table row)
+window.toggleFeaturedMRY = async function (invoiceId, element) {
+    try {
+        const currentFeatured = element.dataset.featured === '1';
+        const newFeatured = currentFeatured ? 0 : 1;
+
+        const result = await window.electron.db.updateInvoiceMetadata(invoiceId, {
+            is_featured: newFeatured
+        });
+
+        if (result.success) {
+            const inv = allInvoices.find(i => i.id == invoiceId);
+            if (inv) inv.is_featured = newFeatured;
+            const filteredInv = filteredInvoices.find(i => i.id == invoiceId);
+            if (filteredInv) filteredInv.is_featured = newFeatured;
+
+            element.dataset.featured = newFeatured ? '1' : '0';
+            element.textContent = newFeatured ? '⭐' : '☆';
+            element.style.filter = newFeatured ? 'none' : 'grayscale(1) opacity(0.3)';
+            element.title = newFeatured ? 'Retirer des importantes' : 'Marquer comme importante';
+        } else {
+            window.notify.error('Erreur', 'Échec de la mise à jour');
+        }
+    } catch (error) {
+        console.error('Toggle featured error:', error);
+        window.notify.error('Erreur', 'Une erreur est survenue');
+    }
+};
+
+// Toggle Featured Status MRY (from modal details)
+window.toggleFeaturedInModalMRY = async function (invoiceId, buttonElement) {
+    try {
+        const currentFeatured = buttonElement.dataset.featured === '1';
+        const newFeatured = currentFeatured ? 0 : 1;
+
+        const result = await window.electron.db.updateInvoiceMetadata(invoiceId, {
+            is_featured: newFeatured
+        });
+
+        if (result.success) {
+            const inv = allInvoices.find(i => i.id == invoiceId);
+            if (inv) inv.is_featured = newFeatured;
+            const filteredInv = filteredInvoices.find(i => i.id == invoiceId);
+            if (filteredInv) filteredInv.is_featured = newFeatured;
+
+            buttonElement.dataset.featured = newFeatured ? '1' : '0';
+            buttonElement.style.background = newFeatured ? '#ffa726' : '#666';
+            buttonElement.querySelector('span').textContent = newFeatured ? '⭐' : '☆';
+            buttonElement.childNodes[2].textContent = newFeatured ? 'Retirer des importantes' : 'Marquer comme importante';
+
+            const tableStarElement = document.querySelector(`span[onclick*="toggleFeaturedMRY(${invoiceId}"]`);
+            if (tableStarElement) {
+                tableStarElement.dataset.featured = newFeatured ? '1' : '0';
+                tableStarElement.textContent = newFeatured ? '⭐' : '☆';
+                tableStarElement.style.filter = newFeatured ? 'none' : 'grayscale(1) opacity(0.3)';
+                tableStarElement.title = newFeatured ? 'Retirer des importantes' : 'Marquer comme importante';
+            }
+
+            window.notify.success('Succès', newFeatured ? 'Facture marquée comme importante' : 'Facture retirée des importantes');
+        } else {
+            window.notify.error('Erreur', 'Échec de la mise à jour');
+        }
+    } catch (error) {
+        console.error('Toggle featured in modal error:', error);
+        window.notify.error('Erreur', 'Une erreur est survenue');
+    }
+};
+
 // Handle bulk delete for MRY
 // Update AR Status
 window.updateArStatusMRY = async function (id, status) {
     try {
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
         const result = await window.electron.db.updateInvoice(id, {
-            ar_status: status
+            ar_status: status,
+            updated_by_user_id: currentUser.id || null,
+            updated_by_user_name: currentUser.name || null,
+            updated_by_user_email: currentUser.email || null
         });
 
         if (result.success) {
             // Update UI feedback immediately
             window.notify.success('Succès', 'Statut Accusé R. mis à jour');
 
-            // Update local state without full reload to keep scroll position
+            // Update local state immediately in both arrays
             const inv = allInvoices.find(i => i.id == id);
             if (inv) {
                 inv.ar_status = status;
-                // Force background color update if needed (optional since select has logic)
-                // But full reload is safer for consistency? 
-                // Let's just reload to be safe or re-render row?
-                // For now, let's just reload to update the background color of the select in the row
-                loadInvoices();
+                inv.is_modified = true;
+                inv.updated_by_user_name = currentUser.name || inv.updated_by_user_name;
             }
+            const filteredInv = filteredInvoices.find(i => i.id == id);
+            if (filteredInv) {
+                filteredInv.ar_status = status;
+                filteredInv.is_modified = true;
+                filteredInv.updated_by_user_name = currentUser.name || filteredInv.updated_by_user_name;
+            }
+            
+            // Re-render the display with updated data (no full reload needed)
+            displayInvoices(filteredInvoices);
         } else {
             console.error('Update AR error:', result.error);
             window.notify.error('Erreur', 'Échec de la mise à jour: ' + result.error);
@@ -4382,6 +5202,102 @@ window.updateArStatusMRY = async function (id, status) {
     } catch (error) {
         console.error('Update AR exception:', error);
         window.notify.error('Erreur', 'Une erreur est survenue');
+    }
+};
+
+// Handle payment status change from dropdown - show modal for Payé
+window.handlePaymentChangeMRY = function(id, value, selectEl, previousStatus) {
+    if (value === 'payé' || value === 'partiellement payé') {
+        selectEl.value = previousStatus;
+        selectEl.style.background = previousStatus === 'payé' ? '#4caf50' : previousStatus === 'partiellement payé' ? '#f57f17' : '#f44336';
+        selectEl.style.color = previousStatus === 'partiellement payé' ? '#fff59d' : 'white';
+        const inv = allInvoices.find(i => i.id == id);
+        window.showEditPaymentModalMRY(id, previousStatus || 'en attente de paiement', inv?.payment_method || '', inv?.document_date || '', inv?.payment_date || '', inv?.total_ttc || 0, inv?.montant_tva || 0);
+    } else {
+        window.updatePaymentStatusMRY(id, value);
+        selectEl.style.background = '#f44336';
+    }
+};
+
+// Update Payment Status for MRY
+window.updatePaymentStatusMRY = async function (id, status) {
+    try {
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        // Reverting to a non-paid status: wipe all payment records so the invoice
+        // is exactly as if it was never paid.
+        if (status !== 'payé' && status !== 'partiellement payé' && typeof window.deleteAllInvoicePayments === 'function') {
+            await window.deleteAllInvoicePayments(window.electron.db, id);
+        }
+        const result = await window.electron.db.updateInvoice(id, {
+            payment_status: status,
+            payment_method: status === 'payé' ? null : null,
+            updated_by_user_id: currentUser.id || null,
+            updated_by_user_name: currentUser.name || null,
+            updated_by_user_email: currentUser.email || null
+        });
+
+        if (result.success) {
+            window.notify.success('Succès', 'Statut de paiement mis à jour');
+
+            const inv = allInvoices.find(i => i.id == id);
+            if (inv) {
+                inv.payment_status = status;
+                if (status !== 'payé') { inv.payment_method = null; inv.payment_date = null; }
+            }
+            const filteredInv = filteredInvoices.find(i => i.id == id);
+            if (filteredInv) {
+                filteredInv.payment_status = status;
+                if (status !== 'payé') { filteredInv.payment_method = null; filteredInv.payment_date = null; }
+            }
+
+            displayInvoices(filteredInvoices);
+        } else {
+            console.error('Update payment status error:', result.error);
+            window.notify.error('Erreur', 'Échec de la mise à jour: ' + result.error);
+        }
+    } catch (error) {
+        console.error('Update payment status exception:', error);
+        window.notify.error('Erreur', 'Une erreur est survenue');
+    }
+};
+
+// Bulk reset: convert all "sans_accuse" to empty
+window.bulkResetArStatusMRY = async function () {
+    const toReset = allInvoices.filter(inv => inv.ar_status === 'sans_accuse' && inv.document_type !== 'devis');
+    if (toReset.length === 0) {
+        window.notify.info('Info', 'Aucune facture avec "Sans accusé" trouvée.', 3000);
+        return;
+    }
+    if (!confirm(`Convertir ${toReset.length} facture(s) de "Sans accusé" → vide ?`)) return;
+
+    let success = 0;
+    for (const inv of toReset) {
+        try {
+            const result = await window.electron.db.updateInvoice(inv.id, { ar_status: '' });
+            if (result.success) { inv.ar_status = ''; success++; }
+        } catch (e) { console.warn('Reset AR error for', inv.id, e); }
+    }
+    window.notify.success('✅', `${success}/${toReset.length} facture(s) mises à jour.`, 3000);
+    loadInvoices();
+};
+
+// Export invoices to Excel for MRY
+window.exportExcelMRY = async function () {
+    try {
+        if (!filteredInvoices || filteredInvoices.length === 0) {
+            window.notify.info('Info', 'Aucune facture à exporter (liste vide ou filtrée).', 3000);
+            return;
+        }
+        window.notify.info('Export', `Préparation de l\'export de ${filteredInvoices.length} facture(s)...`, 2000);
+        const result = await window.electron.excel.exportInvoices(filteredInvoices, 'MRY');
+        if (result.success) {
+            window.notify.success('Succès', `${result.count} facture(s) exportée(s) en Excel.`, 3000);
+        } else if (!result.canceled) {
+            window.notify.error('Erreur', 'Échec de l\'export: ' + (result.error || 'Erreur inconnue'), 3000);
+        }
+    } catch (error) {
+        console.error('Excel export error:', error);
+        window.notify.error('Erreur', 'Une erreur est survenue lors de l\'export.', 3000);
     }
 };
 
@@ -4515,8 +5431,8 @@ window.searchClientsEdit = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClientsEdit = allClients.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
 
@@ -4535,7 +5451,7 @@ function displayClientsListEdit() {
 
     dropdown.innerHTML = filteredClientsEdit.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClientEdit('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClientEdit('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -4568,9 +5484,12 @@ window.hideClientsListEdit = function () {
     }, 200);
 }
 
-window.selectClientEdit = function (nom, ice) {
+window.selectClientEdit = function (nom, ice, clientIf) {
     document.getElementById('editClientNom').value = nom;
     document.getElementById('editClientICE').value = ice;
+    if (document.getElementById('editClientIF')) {
+        document.getElementById('editClientIF').value = clientIf || '';
+    }
     const dropdown = document.getElementById('clientsDropdownEdit');
     if (dropdown) dropdown.style.display = 'none';
 }
@@ -4632,4 +5551,47 @@ window.initInvoicesListMRYPage = function () {
     setTimeout(() => {
         loadInvoices();
     }, 100);
+};
+
+// Migrate local attachments to server (MRY)
+window.migrateAttachmentsToServerMRY = async function () {
+    const confirmed = await customConfirm(
+        'Migration des pièces jointes',
+        'Cela va transférer toutes les pièces jointes locales vers le serveur en ligne. Continuer ?',
+        'info'
+    );
+    if (!confirmed) return;
+
+    const loadingNotif = window.notify.loading('Migration en cours...', 'Transfert vers le serveur');
+    try {
+        const result = await window.electron.attachments.migrateToServer({ company: 'MRY' });
+        window.notify.remove(loadingNotif);
+        if (result.success) {
+            window.notify.success('Migration terminée', `${result.migrated} fichier(s) transféré(s) vers le serveur.`, 5000);
+            loadInvoices();
+        } else {
+            window.notify.error('Erreur', result.error || 'Échec de la migration', 4000);
+        }
+    } catch (e) {
+        window.notify.remove(loadingNotif);
+        window.notify.error('Erreur', e.message, 4000);
+    }
+};// Add toggle function for Payment Date Filter
+window.togglePaymentFilterMRY = function() {
+    const type = document.getElementById('filterPaymentTypeMRY').value;
+    document.getElementById('filterPaymentMonthYearMRY').style.display = type === 'month_year' ? 'block' : 'none';
+    document.getElementById('filterPaymentYearOnlyMRY').style.display = type === 'year' ? 'block' : 'none';
+    document.getElementById('filterPaymentExactMRY').style.display = type === 'exact' ? 'block' : 'none';
+    document.getElementById('filterPaymentRangeMRY').style.display = type === 'range' ? 'flex' : 'none';
+    
+    // Clear values when hiding
+    if (type !== 'month_year') document.getElementById('filterPaymentMonthYearMRY').value = '';
+    if (type !== 'year') document.getElementById('filterPaymentYearOnlyMRY').value = '';
+    if (type !== 'exact') document.getElementById('filterPaymentExactMRY').value = '';
+    if (type !== 'range') {
+        document.getElementById('filterPaymentStartMRY').value = '';
+        document.getElementById('filterPaymentEndMRY').value = '';
+    }
+    
+    if (typeof filterInvoices === 'function') filterInvoices();
 };

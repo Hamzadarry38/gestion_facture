@@ -1,4 +1,12 @@
 // Edit Invoice Page - Chaimae Company
+
+// Dynamic decimal formatting - shows only the actual decimal digits
+function smartFormatEditChaimae(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    const n = parseFloat(num);
+    return parseFloat(n.toFixed(10)).toString();
+}
+
 window.EditInvoiceChaimaePage = function () {
     return `
         <style>
@@ -63,7 +71,7 @@ window.EditInvoiceChaimaePage = function () {
                             <h2>📦 Informations du client</h2>
                         </div>
                         <div class="section-body">
-                            <div class="form-row">
+                            <div class="form-row" style="grid-template-columns: 2fr 1fr 1fr;">
                                 <div class="form-field" style="position: relative;">
                                     <label>Nom du client <span class="required">*</span></label>
                                     <input type="text" id="editClientNomChaimae" placeholder="Rechercher ou saisir un client" 
@@ -74,6 +82,10 @@ window.EditInvoiceChaimaePage = function () {
                                 <div class="form-field">
                                     <label>N° ICE</label>
                                     <input type="text" id="editClientICEChaimae" placeholder="Numéro ICE (optionnel)">
+                                </div>
+                                <div class="form-field">
+                                    <label>IF</label>
+                                    <input type="text" id="editClientIFChaimae" placeholder="Identifiant Fiscal (chiffres uniquement)" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                                 </div>
                             </div>
                         </div>
@@ -157,11 +169,16 @@ window.EditInvoiceChaimaePage = function () {
 
                     <!-- Section 4: Products -->
                     <div class="invoice-section">
-                        <div class="section-header">
+                        <div class="section-header" style="display: flex; justify-content: space-between; align-items: center;">
                             <h2>📊 Produits et services</h2>
-                            <button type="button" class="add-product-btn" onclick="addProductRowEditChaimae()">
-                                <span>+ Ajouter un produit</span>
-                            </button>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <button type="button" id="toggleDragChaimae" onclick="toggleDragModeChaimae()" title="Activer/Désactiver le glisser-déposer" style="background:#3e3e42; border:1px solid #555; color:#aaa; border-radius:6px; cursor:pointer; padding:0.4rem 0.8rem; font-size:0.85rem; display:flex; align-items:center; gap:0.4rem;">
+                                    <span>⋮⋮</span><span id="toggleDragLabelChaimae">Réorganiser: OFF</span>
+                                </button>
+                                <button type="button" class="add-product-btn" onclick="addProductRowEditChaimae()">
+                                    <span>+ Ajouter un produit</span>
+                                </button>
+                            </div>
                         </div>
                         <div class="section-body">
                             <div class="products-table-container">
@@ -222,6 +239,19 @@ window.EditInvoiceChaimaePage = function () {
                                     Ces notes seront affichées dans le PDF sous le texte de clôture de la facture.
                                 </small>
                             </div>
+
+                            <!-- Private Notes (Admin Only) -->
+                            <div id="editAdminFieldsChaimae" style="display: none; margin-top: 1.5rem;">
+                                <div class="form-field">
+                                    <label style="color: #ff9800;">🔒 Notes privées (usage interne uniquement)</label>
+                                    <textarea id="editInvoicePrivateNotesChaimae" rows="3" 
+                                              placeholder="Notes internes pour identifier ou classer cette facture (ne s'affichent PAS dans le PDF)..."
+                                              style="width: 100%; padding: 0.75rem; background: #2d2d30; border: 2px solid #ff9800; border-radius: 8px; color: #fff; font-size: 0.95rem; resize: vertical; font-family: inherit;"></textarea>
+                                    <small style="color: #ff9800; font-size: 0.85rem; display: block; margin-top: 0.5rem;">
+                                        ⚠️ Ces notes sont privées et ne seront JAMAIS affichées dans le PDF généré.
+                                    </small>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -268,6 +298,7 @@ window.loadInvoiceDataChaimae = async function (invoiceId) {
 
         document.getElementById('editClientNomChaimae').value = invoice.client_nom;
         document.getElementById('editClientICEChaimae').value = invoice.client_ice;
+        document.getElementById('editClientIFChaimae').value = invoice.client_if || '';
 
         let docTypeDisplay = 'Facture';
         if (invoice.document_type === 'devis') {
@@ -276,7 +307,7 @@ window.loadInvoiceDataChaimae = async function (invoiceId) {
             docTypeDisplay = 'Bon de livraison';
         }
         document.getElementById('editDocumentTypeChaimae').value = docTypeDisplay;
-        document.getElementById('editDocumentDateChaimae').value = invoice.document_date ? invoice.document_date.split('T')[0] : '';
+        document.getElementById('editDocumentDateChaimae').value = window.safeDateString ? window.safeDateString(invoice.document_date) : (invoice.document_date ? invoice.document_date.split('T')[0] : '');
 
         const convertBtnText = invoice.document_type === 'facture' ? 'Convertir' : 'Convertir';
         const convertBtn = document.getElementById('convertButtonTextChaimae');
@@ -368,6 +399,23 @@ window.loadInvoiceDataChaimae = async function (invoiceId) {
             }
         }
 
+        // Show admin fields and load private notes if user is admin
+        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        const isSuperUser = (currentUser.email === 'redouanerrebbahi99@gmail.com' || currentUser.can_auto_validate === true);
+        
+        if (isSuperUser) {
+            const adminFields = document.getElementById('editAdminFieldsChaimae');
+            if (adminFields) {
+                adminFields.style.display = 'block';
+            }
+            
+            // Load private notes
+            const privateNotesTextarea = document.getElementById('editInvoicePrivateNotesChaimae');
+            if (privateNotesTextarea && invoice.private_notes) {
+                privateNotesTextarea.value = invoice.private_notes;
+            }
+        }
+
         // Load created_by and delivered_by fields
         const createdByInput = document.getElementById('editCreatedByChaimae');
         if (createdByInput && invoice.created_by) {
@@ -399,11 +447,10 @@ window.addProductRowEditChaimae = function (productData = null) {
 
     const row = document.createElement('tr');
     row.id = rowId;
-    row.setAttribute('draggable', 'true');
-    row.style.cursor = 'grab';
+    row.setAttribute('draggable', 'false');
 
     row.innerHTML = `
-        <td style="cursor: grab; user-select: none; width: 20px; padding: 0.5rem 0.25rem; text-align: center; color: #666; font-size: 16px;" class="drag-handle">
+        <td style="cursor: default; user-select: none; width: 20px; padding: 0.5rem 0.25rem; text-align: center; color: #444; font-size: 16px;" class="drag-handle" title="Activer Réorganiser pour glisser">
             ⋮⋮
         </td>
         <td style="width: 50%;">
@@ -415,12 +462,12 @@ window.addProductRowEditChaimae = function (productData = null) {
                    onkeydown="handleArrowNavigationEditChaimae(event, '${rowId}', 2)">
         </td>
         <td>
-            <input type="number" class="product-price" step="0.01" placeholder="0.00" value="${productData ? productData.prix_unitaire_ht : ''}"
+            <input type="number" class="product-price" step="any" placeholder="0.00" value="${productData ? smartFormatEditChaimae(parseFloat(productData.prix_unitaire_ht)) : ''}"
                    onchange="calculateRowTotalEditChaimae('${rowId}')" onblur="calculateRowTotalEditChaimae('${rowId}')"
                    onkeydown="handleArrowNavigationEditChaimae(event, '${rowId}', 3)">
         </td>
         <td>
-            <span class="product-total">${productData ? Number(productData.total_ht || 0).toFixed(2) : '0.00'} DH</span>
+            <span class="product-total">${productData ? smartFormatEditChaimae(Number(productData.total_ht || 0)) : '0'} DH</span>
         </td>
         <td>
             <button type="button" class="btn-delete" onclick="deleteProductRowEditChaimae('${rowId}')">
@@ -432,29 +479,29 @@ window.addProductRowEditChaimae = function (productData = null) {
         </td>
     `;
 
-    // Add drag event listeners - only on drag handle
-    const dragHandle = row.querySelector('.drag-handle');
-    dragHandle.addEventListener('mousedown', (e) => {
-        row.setAttribute('draggable', 'true');
-    });
-
+    // Re-add drag listeners respecting current drag mode
     row.addEventListener('dragstart', handleDragStartChaimae);
     row.addEventListener('dragover', handleDragOverChaimae);
     row.addEventListener('drop', handleDropChaimae);
     row.addEventListener('dragend', handleDragEndChaimae);
 
-    // Prevent dragging when clicking on inputs
+    // Prevent dragging on inputs
     const inputs = row.querySelectorAll('input, textarea');
     inputs.forEach(input => {
-        input.addEventListener('mousedown', (e) => {
-            row.setAttribute('draggable', 'false');
-        });
+        input.addEventListener('mousedown', () => row.setAttribute('draggable', 'false'));
         input.addEventListener('blur', () => {
-            row.setAttribute('draggable', 'true');
+            if (dragModeChaimae) row.setAttribute('draggable', 'true');
         });
     });
 
     tbody.appendChild(row);
+
+    // Apply current drag mode to new row
+    if (dragModeChaimae) {
+        row.setAttribute('draggable', 'true');
+        row.querySelector('.drag-handle').style.cursor = 'grab';
+        row.querySelector('.drag-handle').style.color = '#888';
+    }
 
     if (productData) {
         calculateRowTotalEditChaimae(rowId);
@@ -478,7 +525,7 @@ window.calculateRowTotalEditChaimae = function (rowId) {
     let qty = parseFloat(quantity) || 0;
     const total = qty * price;
 
-    row.querySelector('.product-total').textContent = total.toFixed(2) + ' DH';
+    row.querySelector('.product-total').textContent = smartFormatEditChaimae(total) + ' DH';
     calculateTotalsEditChaimae();
 }
 
@@ -488,23 +535,52 @@ window.deleteProductRowEditChaimae = function (rowId) {
     calculateTotalsEditChaimae();
 }
 
+// Drag mode toggle
+let dragModeChaimae = false;
+
+window.toggleDragModeChaimae = function () {
+    dragModeChaimae = !dragModeChaimae;
+    const btn = document.getElementById('toggleDragChaimae');
+    const label = document.getElementById('toggleDragLabelChaimae');
+    const tbody = document.getElementById('editProductsTableBodyChaimae');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    rows.forEach(row => {
+        row.setAttribute('draggable', dragModeChaimae ? 'true' : 'false');
+        const handle = row.querySelector('.drag-handle');
+        if (handle) {
+            handle.style.cursor = dragModeChaimae ? 'grab' : 'default';
+            handle.style.color = dragModeChaimae ? '#888' : '#444';
+        }
+    });
+    if (dragModeChaimae) {
+        btn.style.background = '#9c27b0';
+        btn.style.color = '#fff';
+        btn.style.borderColor = '#9c27b0';
+        label.textContent = 'Réorganiser: ON';
+    } else {
+        btn.style.background = '#3e3e42';
+        btn.style.color = '#aaa';
+        btn.style.borderColor = '#555';
+        label.textContent = 'Réorganiser: OFF';
+    }
+}
+
 // Drag and drop handlers
 function handleDragStartChaimae(e) {
-    draggedRowChaimae = e.target;
+    if (!dragModeChaimae) return;
+    draggedRowChaimae = e.currentTarget;
     const tbody = document.getElementById('editProductsTableBodyChaimae');
     const rows = Array.from(tbody.querySelectorAll('tr'));
     draggedIndexChaimae = rows.indexOf(draggedRowChaimae);
-
-    e.target.style.opacity = '0.5';
-    e.target.style.cursor = 'grabbing';
+    e.currentTarget.style.opacity = '0.5';
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/html', e.target.innerHTML);
+    e.dataTransfer.setData('text/plain', draggedIndexChaimae);
 }
 
 function handleDragOverChaimae(e) {
+    if (!dragModeChaimae) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-
     const targetRow = e.target.closest('tr');
     if (targetRow && targetRow !== draggedRowChaimae) {
         targetRow.style.borderTop = '2px solid #9c27b0';
@@ -512,46 +588,28 @@ function handleDragOverChaimae(e) {
 }
 
 function handleDropChaimae(e) {
+    if (!dragModeChaimae) return;
     e.preventDefault();
     e.stopPropagation();
-
     const targetRow = e.target.closest('tr');
-    if (!targetRow || targetRow === draggedRowChaimae) {
-        return;
-    }
-
+    if (!targetRow || targetRow === draggedRowChaimae) return;
     targetRow.style.borderTop = '';
-
     const tbody = document.getElementById('editProductsTableBodyChaimae');
     const rows = Array.from(tbody.querySelectorAll('tr'));
     const dropIndex = rows.indexOf(targetRow);
-
-    if (draggedIndexChaimae === null || draggedIndexChaimae === dropIndex) {
-        return;
-    }
-
-    // Reorder the rows
+    if (draggedIndexChaimae === null || draggedIndexChaimae === dropIndex) return;
     if (draggedIndexChaimae < dropIndex) {
         tbody.insertBefore(draggedRowChaimae, targetRow.nextSibling);
     } else {
         tbody.insertBefore(draggedRowChaimae, targetRow);
     }
-
-    // Recalculate totals after reorder
     calculateTotalsEditChaimae();
 }
 
 function handleDragEndChaimae(e) {
-    e.target.style.opacity = '1';
-    e.target.style.cursor = 'grab';
-
-    // Remove all border highlights
+    e.currentTarget.style.opacity = '1';
     const tbody = document.getElementById('editProductsTableBodyChaimae');
-    const rows = Array.from(tbody.querySelectorAll('tr'));
-    rows.forEach(row => {
-        row.style.borderTop = '';
-    });
-
+    Array.from(tbody.querySelectorAll('tr')).forEach(r => r.style.borderTop = '');
     draggedRowChaimae = null;
     draggedIndexChaimae = null;
 }
@@ -686,8 +744,8 @@ window.searchClientsEditChaimae = function (query) {
     } else {
         const searchTerm = query.toLowerCase().trim();
         filteredClientsEditChaimae = allClientsEditChaimae.filter(client =>
-            client.nom.toLowerCase().includes(searchTerm) ||
-            client.ice.toLowerCase().includes(searchTerm)
+            (client.nom || '').toLowerCase().includes(searchTerm) ||
+            (client.ice || '').toLowerCase().includes(searchTerm)
         );
     }
     displayClientsListEditChaimae();
@@ -705,7 +763,7 @@ window.displayClientsListEditChaimae = function () {
 
     dropdown.innerHTML = filteredClientsEditChaimae.slice(0, 10).map(client => `
         <div class="dropdown-item" style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="flex: 1;" onmousedown="selectClientEditChaimae('${client.nom.replace(/'/g, "\\'")}', '${client.ice}')">
+            <div style="flex: 1;" onmousedown="selectClientEditChaimae('${client.nom.replace(/'/g, "\\'")}', '${client.ice}', '${client.client_if || ''}')">
                 <div class="client-name">${client.nom}</div>
                 <div class="client-ice">ICE: ${client.ice}</div>
             </div>
@@ -728,9 +786,10 @@ window.hideClientsListEditChaimae = function () {
     }, 200);
 }
 
-window.selectClientEditChaimae = function (nom, ice) {
+window.selectClientEditChaimae = function (nom, ice, clientIf) {
     document.getElementById('editClientNomChaimae').value = nom;
     document.getElementById('editClientICEChaimae').value = ice;
+    document.getElementById('editClientIFChaimae').value = clientIf || '';
     const dropdown = document.getElementById('clientsDropdownEditChaimae');
     if (dropdown) dropdown.style.display = 'none';
 }
@@ -792,7 +851,8 @@ window.handleEditInvoiceSubmitChaimae = async function (e) {
         const formData = {
             client: {
                 nom: document.getElementById('editClientNomChaimae').value,
-                ICE: document.getElementById('editClientICEChaimae').value
+                ICE: document.getElementById('editClientICEChaimae').value,
+                IF: document.getElementById('editClientIFChaimae')?.value || ''
             },
             document: {
                 type: currentDocumentTypeChaimae,
@@ -803,9 +863,10 @@ window.handleEditInvoiceSubmitChaimae = async function (e) {
                 // ✅ Add user tracking
                 updated_by_user_id: currentUser?.id || null,
                 updated_by_user_name: currentUser?.name || null,
-                updated_by_user_email: currentUser?.email || null,
-                // ✅ Always reset to pending on edit so it appears in "Modified" filter
-                validation_status: 'pending'
+                updated_by_user_email: currentUser?.email || null
+                // ✅ Don't set validation_status to 'pending' for Admin edits
+                // Regular users will have it set to 'pending' by backend logic
+                // Admin edits will keep current validation_status (handled by backend)
             },
             products: [],
             totals: {
@@ -816,17 +877,35 @@ window.handleEditInvoiceSubmitChaimae = async function (e) {
             }
         };
 
+        // Add private notes if admin
+        const isSuperUser = (currentUser.email === 'redouanerrebbahi99@gmail.com' || currentUser.can_auto_validate === true);
+        if (isSuperUser) {
+            const privateNotesTextarea = document.getElementById('editInvoicePrivateNotesChaimae');
+            if (privateNotesTextarea) {
+                formData.private_notes = privateNotesTextarea.value.trim();
+            }
+        }
+
         if (currentDocumentTypeChaimae === 'facture') {
             formData.document.numero = documentNumeroValue;
             formData.document.numero_devis = null;
             formData.document.numero_bl = null;
-            formData.document.numero_Order = document.getElementById('editNumeroOrderChaimae')?.value || null;
-            formData.document.bon_de_livraison = document.getElementById('editBonLivraisonChaimae')?.value || null;
+            const numeroOrderTrimmed = document.getElementById('editNumeroOrderChaimae')?.value?.trim();
+            const bonLivraisonTrimmed = document.getElementById('editBonLivraisonChaimae')?.value?.trim();
+            console.log('🔍 [SAVE DEBUG] N° Order raw value:', document.getElementById('editNumeroOrderChaimae')?.value);
+            console.log('🔍 [SAVE DEBUG] N° Order trimmed:', numeroOrderTrimmed);
+            console.log('🔍 [SAVE DEBUG] Bon de livraison raw value:', document.getElementById('editBonLivraisonChaimae')?.value);
+            console.log('🔍 [SAVE DEBUG] Bon de livraison trimmed:', bonLivraisonTrimmed);
+            formData.document.numero_Order = numeroOrderTrimmed || null;
+            formData.document.bon_de_livraison = bonLivraisonTrimmed || null;
+            console.log('🔍 [SAVE DEBUG] Final numero_Order:', formData.document.numero_Order);
+            console.log('🔍 [SAVE DEBUG] Final bon_de_livraison:', formData.document.bon_de_livraison);
         } else if (currentDocumentTypeChaimae === 'bon_livraison') {
             formData.document.numero_bl = documentNumeroValue;
             formData.document.numero = null;
             formData.document.numero_devis = null;
-            formData.document.numero_commande = document.getElementById('editBonCommandeChaimae')?.value || null;
+            const numeroCommandeTrimmed = document.getElementById('editBonCommandeChaimae')?.value?.trim();
+            formData.document.numero_commande = numeroCommandeTrimmed || null;
         } else {
             formData.document.numero_devis = documentNumeroValue;
             formData.document.numero = null;
@@ -1111,18 +1190,13 @@ window.showConvertDocumentTypeModalChaimae = async function () {
 
         // Mapping for Order/Command field
         if (currentType === 'bon_livraison' && selectedNewType === 'facture') {
-            // BL -> Facture: Pre-fill Order with BL number if no existing command number
-            if (!existingOrderNumber && currentNumero) {
-                existingOrderNumber = currentNumero;
-            }
+            // BL -> Facture: Transfer numero_commande to Order field
+            // existingOrderNumber already contains document_numero_commande from line 1121
+            // Transfer BL number (with prefix MG) to bon_de_livraison field
+            // existingBLNumber already contains document_numero_bl from line 1129
         }
         // Note: Facture -> BL conversion now correctly keeps existingOrderNumber as is (original order or empty)
         // without falling back to the Facture number.
-
-        // Refinement: If converting to Facture and BL field is still empty, pre-fill it with Order number if available
-        if (selectedNewType === 'facture' && !existingBLNumber && existingOrderNumber) {
-            existingBLNumber = existingOrderNumber;
-        }
 
         // Use current number as prefill (user can modify if needed)
         const inputData = await showConvertInputModalChaimae(selectedNewType, newTypeText, currentNumero, existingOrderNumber, existingBLNumber, existingDeliveredBy);
@@ -1256,6 +1330,13 @@ window.showConvertDocumentTypeModalChaimae = async function () {
 
         const user = JSON.parse(localStorage.getItem('user'));
 
+        console.log('🔄 [CONVERT DEBUG] currentType:', currentType);
+        console.log('🔄 [CONVERT DEBUG] selectedNewType:', selectedNewType);
+        console.log('🔄 [CONVERT DEBUG] currentNumero (OLD):', currentNumero);
+        console.log('🔄 [CONVERT DEBUG] newNumero (NEW - user input):', newNumero);
+        console.log('🔄 [CONVERT DEBUG] numeroOrder:', numeroOrder);
+        console.log('🔄 [CONVERT DEBUG] bonLivraison:', bonLivraison);
+
         const newInvoiceData = {
             client: {
                 nom: invoice.client_nom || '',
@@ -1263,10 +1344,10 @@ window.showConvertDocumentTypeModalChaimae = async function () {
             },
             document: {
                 type: selectedNewType,
-                date: newDate || invoice.document_date || new Date().toISOString().split('T')[0],
+                date: newDate || invoice.document_date || (window.todayDateString ? window.todayDateString() : new Date().toISOString().split('T')[0]),
                 numero: selectedNewType === 'facture' ? newNumero : null,
-                numero_devis: selectedNewType === 'devis' ? newNumero : (currentType === 'devis' ? currentNumero : null),
-                numero_bl: selectedNewType === 'bon_livraison' ? newNumero : (currentType === 'bon_livraison' ? currentNumero : null),
+                numero_devis: selectedNewType === 'devis' ? newNumero : null,
+                numero_bl: selectedNewType === 'bon_livraison' ? newNumero : null,
                 numero_Order: selectedNewType === 'facture' ? (numeroOrder || null) : null,
                 numero_commande: selectedNewType === 'bon_livraison' ? (numeroOrder || null) : null,
                 bon_de_livraison: selectedNewType === 'facture' ? (bonLivraison || null) : null,
@@ -1277,7 +1358,7 @@ window.showConvertDocumentTypeModalChaimae = async function () {
                 created_by_user_email: user?.email || null,
                 creation_method: 'converted',
                 source_document_id: currentInvoiceIdChaimae, // Added for extra traceability
-                ar_status: 'sans_accuse'
+                ar_status: ''
             },
             products: (invoice.products || []).map(p => ({
                 designation: p.designation || '',

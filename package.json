@@ -1,6 +1,6 @@
 {
   "name": "gestion-factures",
-  "version": "1.1.88",
+  "version": "1.7.7",
   "description": "Application de gestion des factures",
   "main": "main.js",
   "scripts": {
@@ -9,7 +9,9 @@
     "build": "electron-builder",
     "build:win": "electron-builder --win",
     "deploy": "node publish.js",
-    "test:add-years": "node test_add_invoices_multiple_years.js"
+    "test:add-years": "node test_add_invoices_multiple_years.js",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "test:server": "node --test \"tests/server/*.test.js\""
   },
   "keywords": [
     "electron",
@@ -49,7 +51,10 @@
       "!.git",
       "!dist",
       "!database/*.db",
-      "!**/*.db"
+      "!**/*.db",
+      "!.env",
+      "!.env.*",
+      "!tests"
     ],
     "win": {
       "target": [
@@ -103,7 +108,9 @@
     "axios": "^1.13.4",
     "electron-log": "^5.4.3",
     "electron-updater": "^6.1.7",
+    "exceljs": "^4.4.0",
     "extract-zip": "^2.0.1",
+    "form-data": "^4.0.5",
     "multer": "^2.0.2",
     "pg": "^8.17.2",
     "sql.js": "^1.13.0"

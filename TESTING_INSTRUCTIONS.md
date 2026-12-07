@@ -20,7 +20,7 @@ npm run dev
 ```
 [API Client] Using Base URL: https://redouan.ddns.net/facture
 [API Client] 🌐 DDNS URL: https://redouan.ddns.net/facture
-[API Client] 🏠 Localhost URL: http://localhost:8001
+[API Client] 🏠 Localhost URL: https://redouan.ddns.net/facture
 [API Client] ✅ Active URL: https://redouan.ddns.net/facture
 
 [API Request] 🚀 GET https://redouan.ddns.net/facture/devis/BENALI
@@ -46,7 +46,7 @@ npm run dev
 
 ### 🔍 إذا رأيت:
 ```
-[API Request] 🚀 GET http://localhost:8001/...
+[API Request] 🚀 GET https://redouan.ddns.net/facture/...
 ```
 **معناها:** التطبيق ما زال يستخدم localhost (ليس DDNS)!
 
