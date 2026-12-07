@@ -54,7 +54,8 @@
       "!**/*.db",
       "!.env",
       "!.env.*",
-      "!tests"
+      "!tests",
+      "!backend-api.rar"
     ],
     "win": {
       "target": [
