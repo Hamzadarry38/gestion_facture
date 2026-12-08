@@ -2395,421 +2395,30 @@ async function showCapNordBonDeTravauxCustomizationModal(invoice) {
     });
 }
 
-// Download Bon de travaux as PDF (without prices) - CAP NORD CHANTIERS Design
+// Download Bon de travaux as PDF (without prices) - same CAP NORD design as the facture / devis
 window.downloadBonDeTravauxCN = async function (invoiceId) {
     try {
-        console.log('📥 Generating Bon de travaux PDF for invoice:', invoiceId);
-
-        // Get invoice data
         const result = await window.electron.dbCapNord.getInvoiceById(invoiceId);
-
         if (!result.success || !result.data) {
             throw new Error('Document introuvable');
         }
 
-        const invoice = result.data;
-
-        // Show consolidated customization modal
-        const customParams = await showCapNordBonDeTravauxCustomizationModal(invoice);
+        // Settings: notes font size and zero-quantity products
+        const customParams = await showCapNordBonDeTravauxCustomizationModal(result.data);
         if (!customParams) {
             console.log('❌ User cancelled Bon de travaux generation');
             return;
         }
 
-        const includeZeroProducts = customParams.includeZeroProducts;
-        const notesFontSize = customParams.notesFontSize;
-
-        console.log('⚙️ Bon de travaux Custom Parameters:', customParams);
-
-        // Mark products with zero values for special display (don't remove them)
-        const showZeroValues = includeZeroProducts;
-        console.log('📊 Show zero values in Bon de travaux:', showZeroValues);
-
-        // Check if jsPDF is loaded
-        if (typeof window.jspdf === 'undefined') {
-            const script = document.createElement('script');
-            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
-            script.onload = () => window.downloadBonDeTravauxCN(invoiceId);
-            document.head.appendChild(script);
-            return;
-        }
-
-        const { jsPDF } = window.jspdf;
-        const doc = new jsPDF();
-
-        // Load signature and logo images
-        const signatureImgCapNord = await loadCapNordSignature();
-        const logoImgCapNord = await loadCapNordLogo();
-
-        // Load editable PDF text
-        const pdfText = await window.loadCompanyPdfText('CAPNORD');
-
-        // Colors - CAP NORD CHANTIERS theme
-        const darkGrayColor = [96, 125, 139]; // #607D8B
-        const lightGrayBg = [236, 239, 241]; // #ECEFF1
-
-        const dateStr = (window.safeParseDate||function(d){return new Date(d)})(invoice.document_date).toLocaleDateString('fr-FR');
-        
-        // Get Order number if exists
-        const orderNumber = invoice.document_numero_Order || invoice.document_numero_order || '';
-
-        // Function to add header
-        const addHeader = (isFirstPage = true) => {
-            // Add company logo - Left side (same method as invoice PDF)
-            try {
-                const logoImg = document.querySelector('img[src*="capnord.png"]') ||
-                    document.querySelector('img[alt="CAP NORD CHANTIERS"]');
-                if (logoImg && logoImg.src && logoImg.complete) {
-                    // Image is already loaded
-                    const canvas = document.createElement('canvas');
-                    canvas.width = logoImg.naturalWidth || 200;
-                    canvas.height = logoImg.naturalHeight || 200;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(logoImg, 0, 0);
-                    const imgData = canvas.toDataURL('image/png');
-                    doc.addImage(imgData, 'PNG', 15, 8, 20, 20);
-                }
-            } catch (error) {
-                console.log('Logo not available:', error.message);
-            }
-
-            // Company Name - Left aligned, large (moved right to make space for logo)
-            doc.setFontSize(18);
-            doc.setTextColor(96, 125, 139);
-            doc.setFont(undefined, 'bold');
-            doc.text(pdfText.company_name || 'CAP NORD CHANTIERS', 40, 22);
-
-            // Document Type - Right aligned, underlined
-            doc.setFontSize(18);
-            doc.setFont(undefined, 'bold');
-            doc.text('BON DE TRAVAUX', 195, 18, { align: 'right' });
-            doc.setLineWidth(0.5);
-            doc.line(195 - doc.getTextWidth('BON DE TRAVAUX'), 19, 195, 19);
-
-            // N° Order - Right side
-            doc.setFontSize(9);
-            doc.setFont(undefined, 'normal');
-            doc.setTextColor(0, 0, 0);
-            if (orderNumber && orderNumber.trim() !== '') {
-                doc.text(`N° Order: ${orderNumber}`, 195, 26, { align: 'right' });
-                doc.text(`Date: ${dateStr}`, 195, 31, { align: 'right' });
-            } else {
-                doc.text(`Date: ${dateStr}`, 195, 26, { align: 'right' });
-            }
-
-            // Email and Address - Left side with gray background
-            doc.setFillColor(...darkGrayColor);
-            doc.rect(15, 38, 80, 6, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.setFontSize(8);
-            doc.text('Email: ' + (pdfText.header_email || 'errbahiabderrahim@gmail.com'), 17, 42);
-
-            doc.setFillColor(...lightGrayBg);
-            doc.rect(15, 44, 80, 6, 'F');
-            doc.setTextColor(0, 0, 0);
-            doc.setFontSize(7);
-            doc.text(pdfText.header_address || 'AV HASSAN II RESIDENCE NORA D1 APP N°4', 17, 48);
-
-            // Client Info - Right side with gray background (dynamic height for wrapping)
-            doc.setFontSize(8);
-            const fullClientText = `BON DE TRAVAUX à: ${invoice.client_nom}`;
-            
-            // Wrap text (max width ~76mm to fit in 80mm box with padding)
-            const clientLines = doc.splitTextToSize(fullClientText, 76);
-            
-            // Calculate box height dynamically (base 6mm + 4mm for each extra line)
-            const extraLineHeight = 4;
-            const clientBoxHeight = 6 + (clientLines.length - 1) * extraLineHeight;
-            
-            doc.setFillColor(...darkGrayColor);
-            doc.rect(115, 38, 80, clientBoxHeight, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.text(clientLines, 117, 42);
-
-            // ICE Box - Position depends on client box height
-            const iceStartY = 38 + clientBoxHeight;
-
-            // Only show ICE if it exists and is not "0"
-            if (invoice.client_ice && invoice.client_ice !== '0') {
-                doc.setFillColor(...lightGrayBg);
-                doc.rect(115, iceStartY, 80, 6, 'F');
-                doc.setTextColor(0, 0, 0);
-                doc.setFontSize(7);
-                doc.text(`ICE: ${invoice.client_ice}`, 117, iceStartY + 4);
-            }
-        };
-
-        // Function to add footer
-        const addFooter = (pageNum, totalPages) => {
-
-
-            // Company info at bottom
-            doc.setTextColor(0, 0, 0);
-            doc.setFontSize(9);
-            doc.setFont(undefined, 'normal');
-            doc.text(pdfText.footer_line1 || 'TP N°: 51807505 | NIF : 73382449 | RC N° : 40739 | CNSS : 7224505', 105, 275, { align: 'center' });
-            doc.text(pdfText.footer_line2 || 'ICE : 004041460000051', 105, 279, { align: 'center' });
-
-            // Add page numbering at bottom in gray
-            doc.setTextColor(100, 100, 100);
-            doc.setFontSize(8);
-            doc.setFont(undefined, 'normal');
-            doc.text(`Page ${pageNum} / ${totalPages}`, 105, 287, { align: 'center' });
-        };
-
-        // Add header to first page
-        addHeader(true);
-
-        const startY = 65;
-
-        // Helper function to format numbers
-        const formatNumberForPDFCN = (num) => {
-            return parseFloat(num).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-        };
-
-        // Table Layout - Same as normal invoice
-        const TABLE_X = 15;
-        const TABLE_WIDTH = 180;
-
-        const COL_1_WIDTH = TABLE_WIDTH * 0.55;
-        const COL_2_WIDTH = TABLE_WIDTH * 0.15;
-        const COL_3_WIDTH = TABLE_WIDTH * 0.15;
-        const COL_4_WIDTH = TABLE_WIDTH * 0.15;
-
-        // X Positions (Start of each column)
-        const POS_DESC = TABLE_X + 2;
-        const POS_QTY = TABLE_X + COL_1_WIDTH + COL_2_WIDTH / 2;
-        const POS_PU = TABLE_X + COL_1_WIDTH + COL_2_WIDTH + 2;
-        const POS_TOTAL = TABLE_X + COL_1_WIDTH + COL_2_WIDTH + COL_3_WIDTH + 2;
-
-        const DESC_MAX_WIDTH = COL_1_WIDTH - 4;
-
-        // Table Header - Gray background
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(TABLE_X, startY, TABLE_WIDTH, 7, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'bold');
-
-        // Headers
-        doc.text('Description', POS_DESC, startY + 5);
-        doc.text('Quantité', POS_QTY, startY + 5, { align: 'center' });
-        doc.text('Prix unitaire HT', POS_PU, startY + 5);
-        doc.text('Prix total HT', POS_TOTAL, startY + 5);
-
-        // Table Body
-        let currentY = startY + 7;
-        doc.setTextColor(0, 0, 0);
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(7.5);
-
-        let pageCount = 1;
-        const pages = [];
-
-        invoice.products.forEach((product, index) => {
-            const designation = product.designation || '';
-            const lines = doc.splitTextToSize(designation, DESC_MAX_WIDTH);
-            const rowHeight = Math.max(8, (lines.length * 4.5) + 4);
-
-            // Check if we need a new page
-            if (currentY + rowHeight > 220) {
-                pages.push(pageCount);
-                doc.addPage();
-                addHeader(false);
-                pageCount++;
-
-                let newStartY = 65;
-                doc.setFillColor(...darkGrayColor);
-                doc.rect(TABLE_X, newStartY, TABLE_WIDTH, 7, 'F');
-                doc.setTextColor(255, 255, 255);
-                doc.setFontSize(9);
-                doc.setFont(undefined, 'bold');
-                doc.text('Description', POS_DESC, newStartY + 5);
-                doc.text('Quantité', POS_QTY, newStartY + 5, { align: 'center' });
-                doc.text('Prix unitaire HT', POS_PU, newStartY + 5);
-                doc.text('Prix total HT', POS_TOTAL, newStartY + 5);
-
-                currentY = newStartY + 7;
-                doc.setTextColor(0, 0, 0);
-                doc.setFont(undefined, 'normal');
-                doc.setFontSize(7.5);
-            }
-
-            // Row border and Alternate row colors
-            doc.setDrawColor(200, 200, 200);
-            doc.setLineWidth(0.1);
-            doc.rect(TABLE_X, currentY, TABLE_WIDTH, rowHeight);
-
-            if (index % 2 === 0) {
-                doc.setFillColor(245, 245, 245);
-                doc.rect(TABLE_X, currentY, TABLE_WIDTH, rowHeight, 'F');
-                doc.rect(TABLE_X, currentY, TABLE_WIDTH, rowHeight);
-            }
-
-            // Vertical Column Lines
-            doc.line(TABLE_X + COL_1_WIDTH, currentY, TABLE_X + COL_1_WIDTH, currentY + rowHeight);
-            doc.line(TABLE_X + COL_1_WIDTH + COL_2_WIDTH, currentY, TABLE_X + COL_1_WIDTH + COL_2_WIDTH, currentY + rowHeight);
-            doc.line(TABLE_X + COL_1_WIDTH + COL_2_WIDTH + COL_3_WIDTH, currentY, TABLE_X + COL_1_WIDTH + COL_2_WIDTH + COL_3_WIDTH, currentY + rowHeight);
-
-            // Draw Description Lines
-            lines.forEach((line, lineIndex) => {
-                doc.text(line, POS_DESC, currentY + 5 + (lineIndex * 4.5));
-            });
-
-            const centerOffset = (lines.length > 1) ? ((lines.length - 1) * 2.25) : 0;
-
-            // Show quantity only if it's not zero OR if user chose to show zero values
-            const qty = parseFloat(product.quantite);
-            if (showZeroValues || qty !== 0) {
-                doc.text(String(product.quantite || '0'), POS_QTY, currentY + 5 + centerOffset, { align: 'center' });
-            }
-
-            // Show price only if it's not zero OR if user chose to show zero values
-            const price = parseFloat(product.prix_unitaire_ht);
-            if (showZeroValues || price !== 0) {
-                doc.text(`${formatNumberForPDFCN(product.prix_unitaire_ht)} DH`, POS_PU, currentY + 5 + centerOffset);
-            }
-
-            // Show total only if it's not zero OR if user chose to show zero values
-            const total = parseFloat(product.total_ht);
-            if (showZeroValues || total !== 0) {
-                doc.text(`${formatNumberForPDFCN(product.total_ht)} DH`, POS_TOTAL, currentY + 5 + centerOffset);
-            }
-
-            currentY += rowHeight;
+        // Rendered by the CAP NORD PDF layout (pdf_helpers_capnord.js) in "bon de travaux" mode
+        await window.downloadInvoicePDFCapNord(invoiceId, false, {
+            mode: 'bon_travaux',
+            skipModals: true,
+            includeOrder: true,
+            includeSignature: false,
+            includeZeroProducts: customParams.includeZeroProducts,
+            selectedFontSize: customParams.notesFontSize
         });
-
-        // Fixed position for Remarques and Totals (always at same Y position)
-        const fixedBottomY = 235;
-
-        // Remarques section - Left side
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(15, fixedBottomY, 85, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(8);
-        doc.setFont(undefined, 'bold');
-        doc.text('Remarques et instructions de paiement :', 17, fixedBottomY + 4);
-
-        doc.setFillColor(255, 255, 255);
-        doc.rect(15, fixedBottomY + 6, 85, 12, 'F');
-        doc.setDrawColor(200, 200, 200);
-        doc.setLineWidth(0.1);
-        doc.rect(15, fixedBottomY + 6, 85, 12);
-        doc.setTextColor(0, 0, 0);
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(8);
-        doc.text('ATTIJARI WAFA BANK', 17, fixedBottomY + 10);
-        doc.text('RIB : 007 720 0005975000001019 19', 17, fixedBottomY + 15);
-
-        // Totals - Right side with gray background (same Y position)
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(110, fixedBottomY, 85, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'bold');
-        doc.text('TOTAL HT', 113, fixedBottomY + 4);
-        doc.text(`${formatNumberForPDFCN(invoice.total_ht)} DH`, 192, fixedBottomY + 4, { align: 'right' });
-
-        // Only show TVA row if tva_rate > 0
-        if (parseFloat(invoice.tva_rate) > 0) {
-            doc.setFillColor(255, 255, 255);
-            doc.rect(110, fixedBottomY + 6, 85, 6, 'F');
-            doc.setDrawColor(200, 200, 200);
-            doc.rect(110, fixedBottomY + 6, 85, 6);
-            doc.setTextColor(0, 0, 0);
-            doc.text(`TVA ${invoice.tva_rate}%`, 113, fixedBottomY + 10);
-            doc.text(`${formatNumberForPDFCN(invoice.montant_tva)} DH`, 192, fixedBottomY + 10, { align: 'right' });
-
-            doc.setFillColor(...darkGrayColor);
-            doc.rect(110, fixedBottomY + 12, 85, 6, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.text('TOTAL TTC', 113, fixedBottomY + 16);
-            doc.text(`${formatNumberForPDFCN(invoice.total_ttc)} DH`, 192, fixedBottomY + 16, { align: 'right' });
-        } else {
-            // If TVA is 0%, show only TOTAL (which equals HT)
-            doc.setFillColor(...darkGrayColor);
-            doc.rect(110, fixedBottomY + 6, 85, 6, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.text('TOTAL', 113, fixedBottomY + 10);
-            doc.text(`${formatNumberForPDFCN(invoice.total_ht)} DH`, 192, fixedBottomY + 10, { align: 'right' });
-        }
-
-        // Add notes if any
-        const noteResult = await window.electron.dbCapNord.getNote(invoiceId);
-        if (noteResult.success && noteResult.data) {
-            // Font size mapping for notes
-            const fontSizeMap = {
-                'small': { size: 7, lineheight: 3.5 },
-                'medium': { size: 9, lineheight: 4.5 },
-                'large': { size: 12, lineheight: 5.5 },
-                'xlarge': { size: 14, lineheight: 6.5 }
-            };
-            const selectedFont = fontSizeMap[notesFontSize] || fontSizeMap['medium'];
-
-            // Force new page for Notes
-            pages.push(pageCount);
-            doc.addPage();
-            addHeader(false);
-            pageCount++;
-
-            const notesY = 60; // Start at top of new page
-            const footerTopY = 270;
-
-            doc.setFontSize(10);
-            doc.setFont(undefined, 'bold');
-            doc.setTextColor(96, 125, 139);
-            doc.text('Notes:', 15, notesY);
-
-            doc.setTextColor(0, 0, 0);
-            doc.setFont(undefined, 'bold');
-            doc.setFontSize(selectedFont.size);
-            const noteLines = doc.splitTextToSize(noteResult.data, 180); // Use full width
-
-            let lineY = notesY + 6;
-            const lineStep = selectedFont.lineheight;
-
-            for (let i = 0; i < noteLines.length; i++) {
-                if (lineY > footerTopY) {
-                    pages.push(pageCount);
-                    doc.addPage();
-                    addHeader(false);
-                    pageCount++;
-
-                    let contStartY = 60;
-                    doc.setFontSize(10);
-                    doc.setFont(undefined, 'bold');
-                    doc.setTextColor(96, 125, 139);
-                    doc.text('Notes (suite) :', 15, contStartY);
-
-                    doc.setTextColor(0, 0, 0);
-                    doc.setFont(undefined, 'bold');
-                    doc.setFontSize(selectedFont.size);
-                    lineY = contStartY + 6;
-                }
-
-                doc.text(noteLines[i], 15, lineY);
-                lineY += lineStep;
-            }
-        }
-
-        // Add page numbering to all pages
-        pages.push(pageCount);
-        const totalPages = pages.length;
-
-        for (let i = 0; i < totalPages; i++) {
-            doc.setPage(i + 1);
-            addFooter(i + 1, totalPages);
-        }
-
-        // Save PDF
-        const docNumero = invoice.document_numero || invoice.document_numero_devis || 'N';
-        const selectedCompany = JSON.parse(localStorage.getItem('selectedCompany') || '{}');
-        const companyName = selectedCompany.name ? selectedCompany.name.replace(' Company', '') : 'Unknown';
-        const filename = `Bon_de_travaux_${docNumero}_${invoice.client_nom}_${companyName}.pdf`;
-        doc.save(filename);
-
-        window.notify.success('Succès', 'Bon de travaux téléchargé avec succès', 3000);
-
     } catch (error) {
         console.error('❌ Error generating Bon de travaux PDF:', error);
         window.notify.error('Erreur', 'Impossible de générer le PDF: ' + error.message, 4000);
@@ -2966,6 +2575,7 @@ window.downloadInvoicePDFCapNord = async function (invoiceId) {
 
         // Load editable PDF text
         const pdfText = await window.loadCompanyPdfText('CAPNORD');
+        if (window.loadCapNordCompanyInfo) await window.loadCapNordCompanyInfo(); // editable company info (bank, RIB...)
 
         // Colors - New design
         const darkGrayColor = [96, 125, 139]; // #607D8B
@@ -3190,8 +2800,8 @@ window.downloadInvoicePDFCapNord = async function (invoiceId) {
         doc.setTextColor(0, 0, 0);
         doc.setFont(undefined, 'normal');
         doc.setFontSize(8);
-        doc.text('ATTIJARI WAFA BANK', 17, fixedBottomY + 10);
-        doc.text('RIB : 007 720 0005975000001019 19', 17, fixedBottomY + 15);
+        doc.text(((window._capnordInfoCache && window._capnordInfoCache.bank) || 'ATTIJARI WAFA BANK'), 17, fixedBottomY + 10);
+        doc.text('RIB : ' + ((window._capnordInfoCache && window._capnordInfoCache.rib) || '007 720 0005975000001019 19'), 17, fixedBottomY + 15);
 
         // Totals - Right side with gray background (same Y position)
         doc.setFillColor(...darkGrayColor);

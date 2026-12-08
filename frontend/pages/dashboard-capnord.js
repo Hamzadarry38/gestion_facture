@@ -63,6 +63,16 @@ function DashboardCapNordPage() {
                         </div>
                         <div class="option-arrow">→</div>
                     </div>
+
+                    ${(user.email === 'redouanerrebbahi99@gmail.com' || user.can_auto_validate === true) ? `
+                    <div class="option-card" data-action="capnord-company-info">
+                        <div class="option-icon">✏️</div>
+                        <div class="option-info">
+                            <h2>Informations de la société</h2>
+                            <p>Modifier l'email, l'adresse, le téléphone, ICE, RIB... affichés sur les PDF CAP NORD</p>
+                        </div>
+                        <div class="option-arrow">→</div>
+                    </div>` : ''}
                 </div>
 
                 <div class="dashboard-footer">
@@ -107,8 +117,74 @@ document.addEventListener('click', function (e) {
             // No saved preference, go to year selector first
             router.navigate('/year-selector-capnord');
         }
+    } else if (action === 'capnord-company-info') {
+        showCapNordCompanyInfoModal();
     } else if (action === 'back-to-select') {
         localStorage.removeItem('selectedCompany');
         router.navigate('/company-select');
     }
 });
+
+// Form to change the CAP NORD company information printed on the PDFs (CAP NORD only)
+async function showCapNordCompanyInfoModal() {
+    const fields = [
+        { key: 'name', label: 'Nom de la société' },
+        { key: 'email', label: 'Email' },
+        { key: 'address', label: 'Adresse' },
+        { key: 'tel', label: 'Téléphone' },
+        { key: 'tp', label: 'TP N°' },
+        { key: 'nif', label: 'NIF' },
+        { key: 'rc', label: 'RC N°' },
+        { key: 'cnss', label: 'CNSS' },
+        { key: 'ice', label: 'ICE' },
+        { key: 'bank', label: 'Banque' },
+        { key: 'rib', label: 'RIB' }
+    ];
+    if (window.clearPdfTextCache) window.clearPdfTextCache('CAPNORD');
+    const info = await window.loadCapNordCompanyInfo();
+    const escapeAttr = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const inputStyle = 'width:100%;padding:0.6rem 0.8rem;background:#1a1a1a;border:1px solid #3e3e42;border-radius:8px;color:#e0e0e0;font-size:0.95rem;box-sizing:border-box;';
+
+    const overlay = document.createElement('div');
+    overlay.className = 'custom-modal-overlay';
+    overlay.innerHTML = `
+        <div class="custom-modal" style="max-width:620px;">
+            <div class="custom-modal-header">
+                <span class="custom-modal-icon info">🏢</span>
+                <h3 class="custom-modal-title">Informations de la société - CAP NORD</h3>
+            </div>
+            <div class="custom-modal-body" style="max-height:65vh;overflow-y:auto;">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem 1rem;">
+                    ${fields.map(f => `
+                        <label style="display:block;${['name', 'email', 'address', 'rib'].includes(f.key) ? 'grid-column:1 / -1;' : ''}">
+                            <span style="display:block;color:#b0b0b0;font-size:0.8rem;font-weight:600;margin-bottom:0.3rem;">${f.label}</span>
+                            <input type="text" data-key="${f.key}" value="${escapeAttr(info[f.key])}" style="${inputStyle}">
+                        </label>`).join('')}
+                </div>
+                <p style="color:#888;font-size:0.8rem;margin:1rem 0 0;">Un champ laissé vide reprend la valeur par défaut. Les modifications s'appliquent à tous les PDF CAP NORD (facture, devis, bon de travaux, situations).</p>
+            </div>
+            <div class="custom-modal-footer">
+                <button class="custom-modal-btn secondary" data-role="cancel">Annuler</button>
+                <button class="custom-modal-btn primary" data-role="save">Enregistrer</button>
+            </div>
+        </div>`;
+    document.body.appendChild(overlay);
+
+    const close = () => overlay.remove();
+    overlay.querySelector('[data-role="cancel"]').addEventListener('click', close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    overlay.querySelector('[data-role="save"]').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const values = {};
+        overlay.querySelectorAll('input[data-key]').forEach(input => { values[input.dataset.key] = input.value; });
+        btn.disabled = true;
+        try {
+            await window.saveCapNordCompanyInfo(values);
+            close();
+            window.notify.success('Succès', 'Informations de la société enregistrées', 3000);
+        } catch (err) {
+            btn.disabled = false;
+            window.notify.error('Erreur', 'Enregistrement impossible: ' + err.message, 5000);
+        }
+    });
+}

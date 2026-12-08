@@ -775,6 +775,7 @@ window.generateSituationMensuelleCapNord = async function (clientId, month, year
 
         // Load editable PDF text
         const pdfText = await window.loadCompanyPdfText('CAPNORD');
+        if (window.loadCapNordCompanyInfo) await window.loadCapNordCompanyInfo(); // editable company info (bank, RIB...)
 
         const darkGrayColor = [96, 125, 139]; // #607D8B
         const lightGrayBg = [236, 239, 241]; // #ECEFF1
@@ -941,8 +942,8 @@ window.generateSituationMensuelleCapNord = async function (clientId, month, year
         doc.setTextColor(0, 0, 0);
         doc.setFont(undefined, 'normal');
         doc.setFontSize(8);
-        doc.text('ATTIJARI WAFA BANK', 17, fixedBottomY + 10);
-        doc.text('RIB : 007 720 0005975000001019 19', 17, fixedBottomY + 15);
+        doc.text(((window._capnordInfoCache && window._capnordInfoCache.bank) || 'ATTIJARI WAFA BANK'), 17, fixedBottomY + 10);
+        doc.text('RIB : ' + ((window._capnordInfoCache && window._capnordInfoCache.rib) || '007 720 0005975000001019 19'), 17, fixedBottomY + 15);
 
         // Totals - Right side with gray background (same Y position)
         doc.setFillColor(...darkGrayColor);

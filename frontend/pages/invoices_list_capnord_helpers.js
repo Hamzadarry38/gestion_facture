@@ -896,6 +896,7 @@ async function generatePDFBlobCapNord(invoice, includeOrder = true) {
 
     // Load editable PDF text
     const pdfText = await window.loadCompanyPdfText('CAPNORD');
+    if (window.loadCapNordCompanyInfo) await window.loadCapNordCompanyInfo(); // editable company info (bank, RIB...)
 
     // Colors - CAP NORD CHANTIERS design
     const darkGrayColor = [96, 125, 139];
@@ -1098,8 +1099,8 @@ async function generatePDFBlobCapNord(invoice, includeOrder = true) {
     doc.setTextColor(0, 0, 0);
     doc.setFont(undefined, 'normal');
     doc.setFontSize(8);
-    doc.text('ATTIJARI WAFA BANK', 17, fixedBottomY + 10);
-    doc.text('RIB : 007 720 0005975000001019 19', 17, fixedBottomY + 15);
+    doc.text(((window._capnordInfoCache && window._capnordInfoCache.bank) || 'ATTIJARI WAFA BANK'), 17, fixedBottomY + 10);
+    doc.text('RIB : ' + ((window._capnordInfoCache && window._capnordInfoCache.rib) || '007 720 0005975000001019 19'), 17, fixedBottomY + 15);
 
     doc.setFillColor(...darkGrayColor);
     doc.rect(110, fixedBottomY, 85, 6, 'F');

@@ -170,6 +170,70 @@ async function loadCapNordSignatureHelper() {
     }
 }
 
+// ==================== CAP NORD company information (editable) ====================
+// Default values; the user can change them from the CAP NORD dashboard ("Informations de la société").
+// Saved on the server in company_pdf_text (company_code CAPNORD), so every computer uses the same values.
+window.CAPNORD_DEFAULT_INFO = {
+    name: 'CAP NORD CHANTIERS',
+    email: 'errbahiabderrahim@gmail.com',
+    address: 'AV HASSAN II RESIDENCE NORA D1 APP N°4',
+    tel: '+212 661 307 323',
+    tp: '51807505',
+    nif: '73382449',
+    rc: '40739',
+    cnss: '7224505',
+    ice: '004041460000051',
+    bank: 'ATTIJARI WAFA BANK',
+    rib: '007 720 0005975000001019 19'
+};
+
+// Read the saved company information (falls back to the defaults for any empty field)
+window.loadCapNordCompanyInfo = async function () {
+    const info = { ...window.CAPNORD_DEFAULT_INFO };
+    try {
+        const text = window.loadCompanyPdfText ? await window.loadCompanyPdfText('CAPNORD') : null;
+        const raw = text && typeof text.footer_line4 === 'string' ? text.footer_line4.trim() : '';
+        if (raw.startsWith('{')) {
+            const saved = JSON.parse(raw).capnordInfo || {};
+            Object.keys(info).forEach((k) => {
+                if (typeof saved[k] === 'string' && saved[k].trim() !== '') info[k] = saved[k].trim();
+            });
+        }
+    } catch (e) {
+        console.warn('⚠️ [CAPNORD] Could not read company information, using defaults:', e.message);
+    }
+    window._capnordInfoCache = info;
+    return info;
+};
+
+// Save the company information (also fills the classic text fields used by the CAP NORD situations PDFs)
+window.saveCapNordCompanyInfo = async function (values) {
+    const info = { ...window.CAPNORD_DEFAULT_INFO };
+    Object.keys(info).forEach((k) => {
+        if (values && typeof values[k] === 'string' && values[k].trim() !== '') info[k] = values[k].trim();
+    });
+    const data = {
+        company_name: info.name,
+        header_line1: '',
+        header_line2: '',
+        header_line3: '',
+        header_email: info.email,
+        header_address: info.address,
+        footer_line1: `TP N°: ${info.tp} | NIF : ${info.nif} | RC N° : ${info.rc} | CNSS : ${info.cnss}`,
+        footer_line2: `ICE : ${info.ice}`,
+        footer_line3: `Tel: ${info.tel}`,
+        footer_line4: JSON.stringify({ capnordInfo: info })
+    };
+    const result = await window.electron.pdfText.save('CAPNORD', data);
+    if (!result || !result.success) {
+        throw new Error((result && result.error) || 'Enregistrement impossible sur le serveur');
+    }
+    try { localStorage.setItem('pdfText_CAPNORD', JSON.stringify(data)); } catch (e) { /* ignore */ }
+    if (window.clearPdfTextCache) window.clearPdfTextCache('CAPNORD');
+    window._capnordInfoCache = info;
+    return info;
+};
+
 // Function to generate a flattened footer (text + signature in one image)
 async function generateFlattenedFooterCapNord(signatureDataUrl, nif, ice, tel) {
     return new Promise((resolve) => {
@@ -621,20 +685,11 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
         // ==================== CAP NORD CHANTIERS PDF LAYOUT ====================
         // Layout reproduced from the CAP NORD template (A4 portrait, millimetres)
 
-        // Company information shown on every page
-        const CN_INFO = {
-            name: 'CAP NORD CHANTIERS',
-            email: 'errbahiabderrahim@gmail.com',
-            address: 'AV HASSAN II RESIDENCE NORA D1 APP N°4',
-            tel: '+212 661 307 323',
-            tp: '51807505',
-            nif: '73382449',
-            rc: '40739',
-            cnss: '7224505',
-            ice: '004041460000051',
-            bank: 'ATTIJARI WAFA BANK',
-            rib: '007 720 0005975000001019 19'
-        };
+        // Company information shown on every page (editable from the CAP NORD dashboard)
+        const CN_INFO = await window.loadCapNordCompanyInfo();
+
+        // Bon de travaux: same design, without prices / totals / amount in words
+        const isBonTravaux = options.mode === 'bon_travaux';
 
         // Colors
         const CN_BLUE_LABEL = [46, 117, 182];   // blue labels
@@ -656,6 +711,13 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
         const CN_TOTALS_LEFT = 128.6;
         const CN_TOTALS_TOP = 217;
         const CN_TOTALS_ROW_H = 5.6;
+        // Bon de travaux has no price columns: the designation goes to the right edge
+        const CN_DESIGNATION_END = isBonTravaux ? CN_TABLE_RIGHT : CN_COL_DESIGNATION_END;
+        const CN_COLUMN_LINES = isBonTravaux ? [CN_COL_QTE_END] : [CN_COL_QTE_END, CN_COL_DESIGNATION_END, CN_COL_PU_END];
+        const CN_ROW_GRAY = [245, 245, 245]; // alternate rows: white, gray (same as the other companies)
+        // Signature stamp size (mm): 1.5x the first version
+        const CN_SIG_MAX_W = 56;
+        const CN_SIG_MAX_H = 31.5;
 
         // Load the emblem (logo without text) once
         let cnEmblemData = null;
@@ -667,8 +729,8 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             console.warn('⚠️ [CAPNORD PDF] Emblem not available:', e);
         }
 
-        // Signature (devis only, when the user asks for it and the file exists)
-        const shouldAddSignature = invoice.document_type === 'devis' && includeSignature;
+        // Signature (devis only, when the user asks for it and the file exists; never on a bon de travaux)
+        const shouldAddSignature = invoice.document_type === 'devis' && !isBonTravaux && !!includeSignature;
         const signatureImgCapNordHelper = shouldAddSignature ? await loadCapNordSignatureHelper() : null;
 
         const dateStr = (window.safeParseDate || function (d) { return new Date(d); })(invoice.document_date).toLocaleDateString('fr-FR');
@@ -707,13 +769,8 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             return size;
         };
 
-        // Header: vertical line, emblem, company name, document title, document & client info
+        // Header: emblem, company name, document title, document & client info
         const addHeader = () => {
-            // Thin vertical line on the left
-            doc.setDrawColor(...CN_BLACK);
-            doc.setLineWidth(0.3);
-            doc.line(CN_TABLE_LEFT, 28.7, CN_TABLE_LEFT, 87.5);
-
             // Emblem
             if (cnEmblemData) {
                 try {
@@ -733,7 +790,7 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(20);
             doc.setTextColor(...CN_BLACK);
-            doc.text(isDevis ? 'DEVIS' : 'FACTURE', 102.5, 56, { align: 'center' });
+            doc.text(isBonTravaux ? 'BON DE TRAVAUX' : (isDevis ? 'DEVIS' : 'FACTURE'), 102.5, 56, { align: 'center' });
 
             // Left block: document number, date, N° Order (facture only, when present)
             doc.setFontSize(10);
@@ -813,16 +870,21 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             doc.setTextColor(...CN_WHITE);
             const headerY = CN_TABLE_HEADER_TOP + 4.1;
             doc.text('QTE', (CN_TABLE_LEFT + CN_COL_QTE_END) / 2, headerY, { align: 'center' });
-            doc.text('DESIGNATION', (CN_COL_QTE_END + CN_COL_DESIGNATION_END) / 2, headerY, { align: 'center' });
-            doc.text('PU HT', (CN_COL_DESIGNATION_END + CN_COL_PU_END) / 2, headerY, { align: 'center' });
-            doc.text('TOTALE HT', (CN_COL_PU_END + CN_TABLE_RIGHT) / 2, headerY, { align: 'center' });
+            doc.text('DESIGNATION', (CN_COL_QTE_END + CN_DESIGNATION_END) / 2, headerY, { align: 'center' });
+            if (!isBonTravaux) {
+                doc.text('PU HT', (CN_COL_DESIGNATION_END + CN_COL_PU_END) / 2, headerY, { align: 'center' });
+                doc.text('TOTALE HT', (CN_COL_PU_END + CN_TABLE_RIGHT) / 2, headerY, { align: 'center' });
+            }
+            drawTableBorders();
+        };
 
-            // Borders
+        // Outer border and column lines (drawn again over the row backgrounds)
+        const drawTableBorders = () => {
             doc.setDrawColor(...CN_BLACK);
             doc.setLineWidth(0.6);
             doc.rect(CN_TABLE_LEFT, CN_TABLE_HEADER_TOP, CN_TABLE_RIGHT - CN_TABLE_LEFT, CN_TABLE_BOTTOM - CN_TABLE_HEADER_TOP);
             doc.line(CN_TABLE_LEFT, CN_TABLE_HEADER_BOTTOM, CN_TABLE_RIGHT, CN_TABLE_HEADER_BOTTOM);
-            [CN_COL_QTE_END, CN_COL_DESIGNATION_END, CN_COL_PU_END].forEach(x => {
+            CN_COLUMN_LINES.forEach(x => {
                 doc.line(x, CN_TABLE_HEADER_TOP, x, CN_TABLE_BOTTOM);
             });
         };
@@ -890,10 +952,11 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
 
         // ---------- Products ----------
         const DESIGNATION_X = CN_COL_QTE_END + 2;
-        const DESIGNATION_MAX_WIDTH = CN_COL_DESIGNATION_END - CN_COL_QTE_END - 4;
+        const DESIGNATION_MAX_WIDTH = CN_DESIGNATION_END - CN_COL_QTE_END - 4;
         const ROW_LINE_STEP = 4.2;
-        const BODY_TOP = CN_TABLE_HEADER_BOTTOM + 1.5;
-        const BODY_LIMIT = CN_TABLE_BOTTOM - 1.5;
+        const ROW_PADDING = 2.4;
+        const BODY_TOP = CN_TABLE_HEADER_BOTTOM;
+        const BODY_LIMIT = CN_TABLE_BOTTOM - 0.5;
 
         let currentY = BODY_TOP;
         const products = Array.isArray(invoice.products) ? invoice.products : [];
@@ -917,15 +980,22 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             let isFirstPart = true;
 
             while (remainingLines.length > 0) {
-                const availableLines = Math.floor((BODY_LIMIT - currentY - 2) / ROW_LINE_STEP);
+                const availableLines = Math.floor((BODY_LIMIT - currentY - ROW_PADDING) / ROW_LINE_STEP);
                 if (availableLines < 1) {
                     newProductsPage();
                     continue;
                 }
 
                 const linesToDraw = remainingLines.splice(0, availableLines);
-                const rowHeight = linesToDraw.length * ROW_LINE_STEP + 2;
-                const firstBaseline = currentY + 3.6;
+                const rowHeight = linesToDraw.length * ROW_LINE_STEP + ROW_PADDING;
+                const firstBaseline = currentY + 4.2;
+
+                // Alternate row background: 1st white, 2nd gray, 3rd white...
+                if (index % 2 === 1) {
+                    doc.setFillColor(...CN_ROW_GRAY);
+                    doc.rect(CN_TABLE_LEFT, currentY, CN_TABLE_RIGHT - CN_TABLE_LEFT, rowHeight, 'F');
+                    drawTableBorders();
+                }
 
                 // Designation
                 doc.setFont('helvetica', 'normal');
@@ -946,7 +1016,7 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
                     }
 
                     const price = parseFloat(product.prix_unitaire_ht);
-                    if (showZeroValues || price !== 0) {
+                    if (!isBonTravaux && (showZeroValues || price !== 0)) {
                         const puText = formatNumberForPDFCN(product.prix_unitaire_ht);
                         doc.setFont('helvetica', 'normal');
                         fitFontSize(puText, CN_COL_PU_END - CN_COL_DESIGNATION_END - 2.5, 9);
@@ -954,7 +1024,7 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
                     }
 
                     const total = parseFloat(product.total_ht);
-                    if (showZeroValues || total !== 0) {
+                    if (!isBonTravaux && (showZeroValues || total !== 0)) {
                         const totalText = formatNumberForPDFCN(product.total_ht);
                         doc.setFont('helvetica', 'normal');
                         fitFontSize(totalText, CN_TABLE_RIGHT - CN_COL_PU_END - 2.5, 9);
@@ -965,17 +1035,29 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
                 currentY += rowHeight;
                 isFirstPart = false;
             }
-
-            // Light separator between products
-            if (index < products.length - 1 && currentY < BODY_LIMIT - 2) {
-                doc.setDrawColor(200, 200, 200);
-                doc.setLineWidth(0.1);
-                doc.line(CN_TABLE_LEFT + 0.3, currentY, CN_TABLE_RIGHT - 0.3, currentY);
-                currentY += 0.8;
-            }
         });
 
-        // ---------- Totals (last products page) ----------
+        // ---------- Signature place (computed first so the texts can make room for it) ----------
+        // Facture / devis: in the free space under the table, left of the totals (covers no text).
+        // Bon de travaux: under the table on the right (no totals there).
+        let cnSigBox = null;
+        if (signatureImgCapNordHelper) {
+            try {
+                const sigProps = doc.getImageProperties(signatureImgCapNordHelper);
+                let sigW = CN_SIG_MAX_W;
+                let sigH = (sigProps.height / sigProps.width) * sigW;
+                if (sigH > CN_SIG_MAX_H) { sigW = sigW * (CN_SIG_MAX_H / sigH); sigH = CN_SIG_MAX_H; }
+                cnSigBox = isBonTravaux
+                    ? { x: CN_TABLE_RIGHT - sigW, y: CN_TABLE_BOTTOM + 3, w: sigW, h: sigH }
+                    : { x: CN_TOTALS_LEFT - 3 - sigW, y: CN_TABLE_BOTTOM + 1, w: sigW, h: sigH };
+            } catch (e) {
+                console.warn('⚠️ [CAPNORD PDF] Could not read signature image:', e);
+            }
+        }
+
+        // ---------- Totals (last products page) - not on a bon de travaux ----------
+        let totalsHeight = 0;
+        if (!isBonTravaux) {
         const tvaValue = parseFloat(invoice.tva_rate) || 0;
         const totalsRows = [
             { label: 'TOTAL HT', value: invoice.total_ht, dark: true }
@@ -1012,7 +1094,7 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
         // Totals borders
         doc.setDrawColor(...CN_BLACK);
         doc.setLineWidth(0.4);
-        const totalsHeight = totalsRows.length * CN_TOTALS_ROW_H;
+        totalsHeight = totalsRows.length * CN_TOTALS_ROW_H;
         doc.rect(CN_TOTALS_LEFT, CN_TOTALS_TOP, CN_TABLE_RIGHT - CN_TOTALS_LEFT, totalsHeight);
         doc.line(CN_COL_PU_END, CN_TOTALS_TOP, CN_COL_PU_END, CN_TOTALS_TOP + totalsHeight);
         for (let i = 1; i < totalsRows.length; i++) {
@@ -1028,22 +1110,26 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
         const amountText = isDevis
             ? `Le Présent Devis est Arrêté à la somme de : ${amountInWords}`
             : `La Présente Facture est Arrêtée à la somme de : ${amountInWords}`;
-        // Narrower when the signature stamp sits on the right, so the text does not run under it
-        const amountLines = doc.splitTextToSize(amountText, signatureImgCapNordHelper ? 118 : 126).slice(0, 3);
-        amountLines.forEach((line, i) => {
-            doc.text(line, CN_LEFT, 242.5 + i * 5.2);
+        // With the stamp, the text starts just under it and must stay on 2 lines (above the PAIEMENT line)
+        const amountTop = cnSigBox ? Math.max(242.5, cnSigBox.y + cnSigBox.h + 3.5) : 242.5;
+        const maxAmountLines = cnSigBox ? 2 : 3;
+        let amountLines = doc.splitTextToSize(amountText, 126);
+        let amountFont = 9.5;
+        while (amountLines.length > maxAmountLines && amountFont > 7) {
+            amountFont -= 0.5;
+            doc.setFontSize(amountFont);
+            amountLines = doc.splitTextToSize(amountText, 126);
+        }
+        amountLines.slice(0, maxAmountLines).forEach((line, i) => {
+            doc.text(line, CN_LEFT, amountTop + i * 5.2);
         });
+        } // end totals / amount in words
 
-        // ---------- Signature (devis) ----------
-        if (signatureImgCapNordHelper) {
+        // ---------- Signature ----------
+        if (cnSigBox) {
             try {
-                // Transparent stamp, bottom right under the totals (keeps its proportions)
-                const sigProps = doc.getImageProperties(signatureImgCapNordHelper);
-                let sigW = 46;
-                let sigH = (sigProps.height / sigProps.width) * sigW;
-                const maxSigH = 21; // stays above the PAIEMENT / RIB line
-                if (sigH > maxSigH) { sigW = sigW * (maxSigH / sigH); sigH = maxSigH; }
-                doc.addImage(signatureImgCapNordHelper, 'PNG', CN_TABLE_RIGHT - sigW, CN_TOTALS_TOP + totalsHeight + 0.3, sigW, sigH, 'capnord_signature', 'FAST');
+                // Transparent stamp (keeps its proportions)
+                if (cnSigBox) doc.addImage(signatureImgCapNordHelper, 'PNG', cnSigBox.x, cnSigBox.y, cnSigBox.w, cnSigBox.h, 'capnord_signature', 'FAST');
             } catch (e) {
                 console.warn('⚠️ [CAPNORD PDF] Could not draw signature:', e);
             }
@@ -1062,9 +1148,11 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             const noteText = String(noteResult.data);
 
             // Small notes fit on the left of the totals block
-            const SIDE_WIDTH = CN_TOTALS_LEFT - CN_LEFT - 4;
+            const SIDE_WIDTH = isBonTravaux
+                ? (CN_TABLE_RIGHT - CN_LEFT - (cnSigBox ? cnSigBox.w + 4 : 0))
+                : ((cnSigBox ? cnSigBox.x : CN_TOTALS_LEFT) - CN_LEFT - 4);
             const SIDE_TOP = 220.5;
-            const SIDE_BOTTOM = 237.5;
+            const SIDE_BOTTOM = isBonTravaux ? 250 : 237.5;
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(selectedFont.size);
             const sideLines = doc.splitTextToSize(noteText, SIDE_WIDTH);
@@ -1135,10 +1223,11 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
         } else {
             console.log('💾 [CAPNORD PDF] Saving PDF file...');
             const docNumero = invoice.document_numero || invoice.document_numero_devis || 'N';
-            const filename = `${invoice.document_type === 'devis' ? 'Devis' : 'Facture'}_${docNumero}_${invoice.client_nom}-CAPNORD.pdf`;
+            const docLabel = isBonTravaux ? 'Bon_de_travaux' : (invoice.document_type === 'devis' ? 'Devis' : 'Facture');
+            const filename = `${docLabel}_${docNumero}_${invoice.client_nom}-CAPNORD.pdf`;
             console.log('📄 [CAPNORD PDF] Filename:', filename);
             doc.save(filename);
-            window.notify.success('Succès', 'PDF téléchargé avec succès', 3000);
+            window.notify.success('Succès', isBonTravaux ? 'Bon de travaux téléchargé avec succès' : 'PDF téléchargé avec succès', 3000);
             console.log('✅ [CAPNORD PDF] PDF saved successfully');
         }
 
