@@ -6,6 +6,10 @@ const crypto = require('crypto');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+// Settings (database, Telegram backup) from backend-api/.env - never committed, never in the app
+require('./backup/env').loadEnvFile(path.join(__dirname, '.env'));
+const { poolConfig } = require('./backup/db-config');
+const { createBackupService } = require('./backup/backup-service');
 
 // Fix: Override pg DATE type parser to return raw strings instead of JS Date objects
 // This prevents timezone-related off-by-one-day bugs (OID 1082 = DATE)
@@ -115,19 +119,15 @@ app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 app.use('/attachments', express.static(path.join(__dirname, '..', 'attachments')));
 
 // Database connection
-const pool = new Pool({
-  user: 'postgres',
-  host: 'localhost',
-  database: 'facture_db',
-  // password: 'Azer190@',
-  password: '123456',
-
-  port: 5432,
-});
+const pool = new Pool(poolConfig());
 
 app.use(cors());
 app.use(bodyParser.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
+
+// --- AUTOMATIC BACKUP (database + PDFs + attachments -> encrypted zip -> Telegram) ---
+const backupService = createBackupService({ pool, rootDir: path.join(__dirname, '..') });
+backupService.registerRoutes(app, multer);
 
 // Auto-migrate: ensure file_url column exists in invoice_attachments
 (async () => {
@@ -2991,4 +2991,5 @@ app.listen(port, '0.0.0.0', async () => {
   console.log(`API Backend (API 5) running on http://localhost:${port}`);
   console.log(`🔍 Debug endpoint: http://localhost:${port}/debug/pending-invoices`);
   await ensureClientIfColumn();
+  backupService.startScheduler();
 });

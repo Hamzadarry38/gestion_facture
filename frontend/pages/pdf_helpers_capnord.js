@@ -234,6 +234,288 @@ window.saveCapNordCompanyInfo = async function (values) {
     return info;
 };
 
+// ==================== CAP NORD PDF KIT (same design as the facture / devis) ====================
+// Used by every other CAP NORD PDF (Situation, Annuelle, Globale) so they all share the facture's
+// header, table, totals and footer: dark blue header row, black frame, white / gray rows.
+window.createCapNordPdfKit = async function (doc) {
+    const info = await window.loadCapNordCompanyInfo();
+    let emblem = null;
+    try {
+        if (window.electron && window.electron.getAssetPath) emblem = await window.electron.getAssetPath('assets/logos/capnord_emblem.png');
+    } catch (e) {
+        console.warn('⚠️ [CAPNORD PDF] Emblem not available:', e);
+    }
+
+    // Same values as the facture layout (downloadInvoicePDFCapNord)
+    const BLUE_LABEL = [46, 117, 182];
+    const BLUE_DARK = [31, 78, 121];
+    const BLACK = [0, 0, 0];
+    const WHITE = [255, 255, 255];
+    const ROW_GRAY = [245, 245, 245];
+    const LEFT = 19;
+    const RIGHT_COL = 111;
+    const TABLE_LEFT = 18.2;
+    const TABLE_RIGHT = 186.7;
+    const HEADER_TOP = 89.8;
+    const HEADER_BOTTOM = 95.7;
+    const TABLE_BOTTOM = 211.6;
+    const TOTALS_LEFT = 128.6;
+    const TOTALS_VALUE_LINE = 165.4;
+    const TOTALS_TOP = 217;
+    const TOTALS_ROW_H = 5.6;
+    const LINE_STEP = 4.2;
+    const SUB_STEP = 3.6;
+    const ROW_PADDING = 2.4;
+
+    const drawSegments = (segments, x, y, align = 'left') => {
+        let totalWidth = 0;
+        segments.forEach((seg) => {
+            doc.setFont('helvetica', seg.style || 'bold');
+            totalWidth += doc.getTextWidth(seg.text);
+        });
+        let cursor = x;
+        if (align === 'center') cursor = x - totalWidth / 2;
+        if (align === 'right') cursor = x - totalWidth;
+        segments.forEach((seg) => {
+            doc.setFont('helvetica', seg.style || 'bold');
+            doc.setTextColor(...(seg.color || BLACK));
+            doc.text(seg.text, cursor, y);
+            cursor += doc.getTextWidth(seg.text);
+        });
+    };
+
+    const fitFontSize = (text, maxWidth, baseSize, minSize = 6) => {
+        let size = baseSize;
+        doc.setFontSize(size);
+        while (size > minSize && doc.getTextWidth(text) > maxWidth) {
+            size -= 0.25;
+            doc.setFontSize(size);
+        }
+        return size;
+    };
+
+    let headerOptions = null;
+    let tableColumns = null;
+
+    /** opts: { title, left: [{label, value}], client: {label, name, ice} } */
+    const header = (opts) => {
+        headerOptions = opts || headerOptions;
+        const o = headerOptions;
+        if (emblem) {
+            try {
+                doc.addImage(emblem, 'PNG', 21.5, 26, 31, 20.4, 'capnordEmblem', 'FAST');
+            } catch (e) {
+                console.warn('⚠️ [CAPNORD PDF] Could not draw emblem:', e);
+            }
+        }
+        doc.setFont('times', 'bold');
+        doc.setTextColor(...BLACK);
+        fitFontSize(info.name, 105.9, 34, 20);
+        doc.text(info.name, 56.7, 40.2);
+
+        doc.setFont('helvetica', 'bold');
+        fitFontSize(o.title, 150, 20, 12);
+        doc.setTextColor(...BLACK);
+        doc.text(o.title, 102.5, 56, { align: 'center' });
+
+        // Left block (period, date...)
+        let y = 67;
+        (o.left || []).forEach((row) => {
+            doc.setFont('helvetica', 'bold');
+            fitFontSize(row.label + row.value, RIGHT_COL - LEFT - 3, 10, 6.5);
+            drawSegments([{ text: row.label, color: BLUE_LABEL }, { text: String(row.value), color: BLACK }], LEFT, y);
+            y += 5.6;
+        });
+
+        // Right block: client (wrapped like the facture) and ICE
+        if (o.client) {
+            const label = o.client.label || 'CLIENT: ';
+            const name = String(o.client.name || '').toUpperCase();
+            doc.setFont('helvetica', 'bold');
+            let size = 10;
+            let step = 5.6;
+            doc.setFontSize(size);
+            let lines = doc.splitTextToSize(name, TABLE_RIGHT - RIGHT_COL - doc.getTextWidth(label));
+            if (lines.length > 2) {
+                size = 8.5;
+                step = 4.2;
+                doc.setFontSize(size);
+                lines = doc.splitTextToSize(name, TABLE_RIGHT - RIGHT_COL - doc.getTextWidth(label)).slice(0, 3);
+            }
+            let cy = 67;
+            (lines.length ? lines : ['']).forEach((line, i) => {
+                doc.setFontSize(size);
+                if (i === 0) {
+                    drawSegments([{ text: label, color: BLUE_LABEL }, { text: line, color: BLACK }], RIGHT_COL, cy);
+                } else {
+                    doc.setFont('helvetica', 'bold');
+                    doc.setTextColor(...BLACK);
+                    doc.text(line, RIGHT_COL, cy);
+                }
+                cy += step;
+            });
+            const ice = o.client.ice ? String(o.client.ice).trim() : '';
+            if (ice && ice !== '0') {
+                doc.setFontSize(size);
+                drawSegments([{ text: 'ICE: ', color: BLUE_LABEL }, { text: ice, color: BLACK }], RIGHT_COL, Math.max(cy, 78.2));
+            }
+        }
+    };
+
+    const columnX = () => {
+        let x = TABLE_LEFT;
+        return tableColumns.map((c) => {
+            const start = x;
+            x += c.width;
+            return { ...c, start, end: x };
+        });
+    };
+
+    const tableBorders = () => {
+        doc.setDrawColor(...BLACK);
+        doc.setLineWidth(0.6);
+        doc.rect(TABLE_LEFT, HEADER_TOP, TABLE_RIGHT - TABLE_LEFT, TABLE_BOTTOM - HEADER_TOP);
+        doc.line(TABLE_LEFT, HEADER_BOTTOM, TABLE_RIGHT, HEADER_BOTTOM);
+        columnX().slice(0, -1).forEach((c) => doc.line(c.end, HEADER_TOP, c.end, TABLE_BOTTOM));
+    };
+
+    const tableFrame = () => {
+        doc.setFillColor(...BLUE_DARK);
+        doc.rect(TABLE_LEFT, HEADER_TOP, TABLE_RIGHT - TABLE_LEFT, HEADER_BOTTOM - HEADER_TOP, 'F');
+        doc.setTextColor(...WHITE);
+        columnX().forEach((c) => {
+            doc.setFont('helvetica', 'bold');
+            fitFontSize(c.label, c.width - 2, 9, 6.5);
+            doc.text(c.label, (c.start + c.end) / 2, HEADER_TOP + 4.1, { align: 'center' });
+        });
+        tableBorders();
+    };
+
+    /**
+     * columns: [{ label, width, align }] (widths add up to 168.5 mm)
+     * rows: [{ cells: [text, ...], subs: { columnIndex: [{ text, color }] } }]
+     * New pages (header + table frame) are added when needed. Returns the number of pages used.
+     */
+    const table = (columns, rows) => {
+        tableColumns = columns;
+        const cols = columnX();
+        let pages = 1;
+        tableFrame();
+        let y = HEADER_BOTTOM;
+        rows.forEach((row, index) => {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9);
+            const cellLines = cols.map((c, i) => {
+                const text = String(row.cells[i] === undefined || row.cells[i] === null ? '' : row.cells[i]);
+                return c.wrap ? doc.splitTextToSize(text, c.width - 4) : [text];
+            });
+            const subs = row.subs || {};
+            const height = Math.max(...cols.map((c, i) => cellLines[i].length * LINE_STEP + ((subs[i] || []).length * SUB_STEP))) + ROW_PADDING;
+            if (y + height > TABLE_BOTTOM - 0.5) {
+                doc.addPage();
+                pages++;
+                header();
+                tableFrame();
+                y = HEADER_BOTTOM;
+            }
+            if (index % 2 === 1) {
+                doc.setFillColor(...ROW_GRAY);
+                doc.rect(TABLE_LEFT, y, TABLE_RIGHT - TABLE_LEFT, height, 'F');
+                tableBorders();
+            }
+            const baseline = y + 4.2;
+            cols.forEach((c, i) => {
+                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(...BLACK);
+                const lines = cellLines[i];
+                if (lines.length === 1) fitFontSize(lines[0], c.width - 2.5, 9);
+                else doc.setFontSize(9);
+                const x = c.align === 'right' ? c.end - 1.2 : c.align === 'center' ? (c.start + c.end) / 2 : c.start + 2;
+                lines.forEach((line, li) => doc.text(line, x, baseline + li * LINE_STEP, { align: c.align || 'left' }));
+                (subs[i] || []).forEach((sub, si) => {
+                    doc.setFontSize(7);
+                    doc.setTextColor(...(sub.color || BLUE_LABEL));
+                    doc.text(sub.text, x, baseline + (lines.length - 1) * LINE_STEP + SUB_STEP * (si + 1), { align: c.align || 'left' });
+                });
+            });
+            y += height;
+        });
+        return pages;
+    };
+
+    /** rows: [{ label, value, dark }] under the table, on the right (like TOTAL HT / TVA / TTC of the facture). */
+    const totals = (rows) => {
+        rows.forEach((row, i) => {
+            const top = TOTALS_TOP + i * TOTALS_ROW_H;
+            if (row.dark) {
+                doc.setFillColor(...BLUE_DARK);
+                doc.rect(TOTALS_LEFT, top, TABLE_RIGHT - TOTALS_LEFT, TOTALS_ROW_H, 'F');
+            }
+            const color = row.dark ? WHITE : BLACK;
+            const baseline = top + 4;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9);
+            doc.setTextColor(...color);
+            doc.text(row.label, TOTALS_LEFT + 1.2, baseline);
+            const dhWidth = doc.getTextWidth('DH');
+            const dhX = TABLE_RIGHT - 1.2;
+            doc.text('DH', dhX, baseline, { align: 'right' });
+            const valueText = formatNumberForPDFCN(row.value);
+            fitFontSize(valueText, (dhX - dhWidth - 1.5) - (TOTALS_VALUE_LINE + 1), 9);
+            doc.text(valueText, dhX - dhWidth - 1.5, baseline, { align: 'right' });
+        });
+        doc.setDrawColor(...BLACK);
+        doc.setLineWidth(0.4);
+        const height = rows.length * TOTALS_ROW_H;
+        doc.rect(TOTALS_LEFT, TOTALS_TOP, TABLE_RIGHT - TOTALS_LEFT, height);
+        doc.line(TOTALS_VALUE_LINE, TOTALS_TOP, TOTALS_VALUE_LINE, TOTALS_TOP + height);
+        for (let i = 1; i < rows.length; i++) doc.line(TOTALS_LEFT, TOTALS_TOP + i * TOTALS_ROW_H, TABLE_RIGHT, TOTALS_TOP + i * TOTALS_ROW_H);
+    };
+
+    /** Payment line + company information (same as the facture), on every page. */
+    const footers = () => {
+        const totalPages = doc.internal.getNumberOfPages();
+        for (let p = 1; p <= totalPages; p++) {
+            doc.setPage(p);
+            doc.setFontSize(9.5);
+            drawSegments([
+                { text: 'PAIEMENT : ', color: BLUE_LABEL },
+                { text: info.bank + '  ', color: BLACK },
+                { text: 'RIB : ', color: BLUE_LABEL },
+                { text: info.rib, color: BLACK }
+            ], 102.5, 258.6, 'center');
+            doc.setFontSize(9.5);
+            drawSegments([{ text: 'Email: ', color: BLUE_LABEL }, { text: info.email, color: BLACK }], LEFT, 269.1);
+            doc.setFont('helvetica', 'bold');
+            fitFontSize('ADRESSE : ' + info.address, RIGHT_COL - LEFT - 2, 9.5);
+            drawSegments([{ text: 'ADRESSE : ', color: BLUE_LABEL }, { text: info.address, color: BLACK }], LEFT, 274.3);
+            doc.setFontSize(9.5);
+            drawSegments([{ text: 'Tel: ', color: BLUE_LABEL }, { text: info.tel, color: BLACK }], LEFT, 279.4);
+            drawSegments([
+                { text: 'TP N°: ', color: BLUE_LABEL },
+                { text: info.tp + ' - ', color: BLACK },
+                { text: 'NIF', color: BLUE_LABEL },
+                { text: ' : ' + info.nif, color: BLACK }
+            ], RIGHT_COL, 269.1);
+            drawSegments([
+                { text: 'RC N°', color: BLUE_LABEL },
+                { text: ' : ' + info.rc + ' - ', color: BLACK },
+                { text: 'CNSS', color: BLUE_LABEL },
+                { text: ' : ' + info.cnss, color: BLACK }
+            ], RIGHT_COL, 274.3);
+            drawSegments([{ text: 'ICE', color: BLUE_LABEL }, { text: ' : ' + info.ice, color: BLACK }], RIGHT_COL, 279.4);
+            if (totalPages > 1) {
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(7.5);
+                doc.setTextColor(100, 100, 100);
+                doc.text(`Page ${p} / ${totalPages}`, 102.5, 290, { align: 'center' });
+            }
+        }
+    };
+
+    return { info, header, table, totals, footers, format: formatNumberForPDFCN, TABLE_WIDTH: TABLE_RIGHT - TABLE_LEFT, BLUE_LABEL };
+};
+
 // Function to generate a flattened footer (text + signature in one image)
 async function generateFlattenedFooterCapNord(signatureDataUrl, nif, ice, tel) {
     return new Promise((resolve) => {
@@ -688,7 +970,8 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
         // Company information shown on every page (editable from the CAP NORD dashboard)
         const CN_INFO = await window.loadCapNordCompanyInfo();
 
-        // Bon de travaux: same design, without prices / totals / amount in words
+        // Bon de travaux: same design and same table as the facture (QTE, DESIGNATION, PU HT, TOTALE HT,
+        // TOTAL HT / TVA / TTC, like the MULTI bon de travaux). Only the title changes; no signature, no amount in words.
         const isBonTravaux = options.mode === 'bon_travaux';
 
         // Colors
@@ -711,9 +994,8 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
         const CN_TOTALS_LEFT = 128.6;
         const CN_TOTALS_TOP = 217;
         const CN_TOTALS_ROW_H = 5.6;
-        // Bon de travaux has no price columns: the designation goes to the right edge
-        const CN_DESIGNATION_END = isBonTravaux ? CN_TABLE_RIGHT : CN_COL_DESIGNATION_END;
-        const CN_COLUMN_LINES = isBonTravaux ? [CN_COL_QTE_END] : [CN_COL_QTE_END, CN_COL_DESIGNATION_END, CN_COL_PU_END];
+        const CN_DESIGNATION_END = CN_COL_DESIGNATION_END;
+        const CN_COLUMN_LINES = [CN_COL_QTE_END, CN_COL_DESIGNATION_END, CN_COL_PU_END];
         const CN_ROW_GRAY = [245, 245, 245]; // alternate rows: white, gray (same as the other companies)
         // Signature stamp size (mm): 1.5x the first version
         const CN_SIG_MAX_W = 56;
@@ -792,22 +1074,20 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             doc.setTextColor(...CN_BLACK);
             doc.text(isBonTravaux ? 'BON DE TRAVAUX' : (isDevis ? 'DEVIS' : 'FACTURE'), 102.5, 56, { align: 'center' });
 
-            // Left block: document number, date, N° Order (facture only, when present)
+            // Left block: document number, date, N° Order (facture only, when present).
+            // Bon de travaux: never the DOCUMENT N°, only the N° Order (when present) and the date.
             doc.setFontSize(10);
-            drawSegments([
-                { text: 'DOCUMENT N° : ', color: CN_BLUE_LABEL },
-                { text: docNumeroDisplay, color: CN_BLACK }
-            ], CN_LEFT, 67);
-            drawSegments([
-                { text: 'DATE : ', color: CN_BLUE_LABEL },
-                { text: dateStr, color: CN_BLACK }
-            ], CN_LEFT, 72.6);
-            if (orderNumberDisplay) {
+            const leftRows = [];
+            if (!isBonTravaux) leftRows.push({ label: 'DOCUMENT N° : ', value: docNumeroDisplay });
+            if (isBonTravaux && orderNumberDisplay) leftRows.push({ label: 'N° Order : ', value: orderNumberDisplay });
+            leftRows.push({ label: 'DATE : ', value: dateStr });
+            if (!isBonTravaux && orderNumberDisplay) leftRows.push({ label: 'N° Order : ', value: orderNumberDisplay });
+            leftRows.forEach((row, i) => {
                 drawSegments([
-                    { text: 'N° Order : ', color: CN_BLUE_LABEL },
-                    { text: orderNumberDisplay, color: CN_BLACK }
-                ], CN_LEFT, 78.2);
-            }
+                    { text: row.label, color: CN_BLUE_LABEL },
+                    { text: row.value, color: CN_BLACK }
+                ], CN_LEFT, 67 + i * 5.6);
+            });
 
             // Right block: client name (wrapped) and client ICE
             const clientLabel = 'CLIENT: ';
@@ -871,10 +1151,8 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             const headerY = CN_TABLE_HEADER_TOP + 4.1;
             doc.text('QTE', (CN_TABLE_LEFT + CN_COL_QTE_END) / 2, headerY, { align: 'center' });
             doc.text('DESIGNATION', (CN_COL_QTE_END + CN_DESIGNATION_END) / 2, headerY, { align: 'center' });
-            if (!isBonTravaux) {
-                doc.text('PU HT', (CN_COL_DESIGNATION_END + CN_COL_PU_END) / 2, headerY, { align: 'center' });
-                doc.text('TOTALE HT', (CN_COL_PU_END + CN_TABLE_RIGHT) / 2, headerY, { align: 'center' });
-            }
+            doc.text('PU HT', (CN_COL_DESIGNATION_END + CN_COL_PU_END) / 2, headerY, { align: 'center' });
+            doc.text('TOTALE HT', (CN_COL_PU_END + CN_TABLE_RIGHT) / 2, headerY, { align: 'center' });
             drawTableBorders();
         };
 
@@ -1016,7 +1294,7 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
                     }
 
                     const price = parseFloat(product.prix_unitaire_ht);
-                    if (!isBonTravaux && (showZeroValues || price !== 0)) {
+                    if (showZeroValues || price !== 0) {
                         const puText = formatNumberForPDFCN(product.prix_unitaire_ht);
                         doc.setFont('helvetica', 'normal');
                         fitFontSize(puText, CN_COL_PU_END - CN_COL_DESIGNATION_END - 2.5, 9);
@@ -1024,7 +1302,7 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
                     }
 
                     const total = parseFloat(product.total_ht);
-                    if (!isBonTravaux && (showZeroValues || total !== 0)) {
+                    if (showZeroValues || total !== 0) {
                         const totalText = formatNumberForPDFCN(product.total_ht);
                         doc.setFont('helvetica', 'normal');
                         fitFontSize(totalText, CN_TABLE_RIGHT - CN_COL_PU_END - 2.5, 9);
@@ -1055,9 +1333,9 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             }
         }
 
-        // ---------- Totals (last products page) - not on a bon de travaux ----------
+        // ---------- Totals (last products page), also on a bon de travaux ----------
         let totalsHeight = 0;
-        if (!isBonTravaux) {
+        {
         const tvaValue = parseFloat(invoice.tva_rate) || 0;
         const totalsRows = [
             { label: 'TOTAL HT', value: invoice.total_ht, dark: true }
@@ -1102,7 +1380,8 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             doc.line(CN_TOTALS_LEFT, y, CN_TABLE_RIGHT, y);
         }
 
-        // ---------- Amount in words ----------
+        // ---------- Amount in words (facture / devis only) ----------
+        if (!isBonTravaux) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(9.5);
         doc.setTextColor(...CN_BLACK);
@@ -1123,7 +1402,8 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
         amountLines.slice(0, maxAmountLines).forEach((line, i) => {
             doc.text(line, CN_LEFT, amountTop + i * 5.2);
         });
-        } // end totals / amount in words
+        } // end amount in words
+        } // end totals
 
         // ---------- Signature ----------
         if (cnSigBox) {
@@ -1148,9 +1428,9 @@ window.downloadInvoicePDFCapNord = async function (invoiceId, returnBlob = false
             const noteText = String(noteResult.data);
 
             // Small notes fit on the left of the totals block
-            const SIDE_WIDTH = isBonTravaux
-                ? (CN_TABLE_RIGHT - CN_LEFT - (cnSigBox ? cnSigBox.w + 4 : 0))
-                : ((cnSigBox ? cnSigBox.x : CN_TOTALS_LEFT) - CN_LEFT - 4);
+            // Left of the totals block (facture, devis and bon de travaux all have the totals now);
+            // the bon de travaux has no amount in words, so its notes may go a little lower
+            const SIDE_WIDTH = (cnSigBox ? cnSigBox.x : CN_TOTALS_LEFT) - CN_LEFT - 4;
             const SIDE_TOP = 220.5;
             const SIDE_BOTTOM = isBonTravaux ? 250 : 237.5;
             doc.setFont('helvetica', 'bold');

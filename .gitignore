@@ -26,3 +26,9 @@ npm-debug.log*
 # Database files (will be created on first run)
 database/*.db
 *.db
+
+# Server data folders (never in git)
+uploads/
+attachments/
+backups/
+restore_*/

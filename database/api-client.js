@@ -31,7 +31,10 @@ try {
 
 // For development, we want to force localhost:8001 if we are running locally
 // configuredApiUrl (localStorage) should not hijack local dev
-const API_URL = configuredApiUrl || DEFAULT_LOCAL_API;
+// GESTION_API_URL (environment variable of the main process) points the app to a test server,
+// e.g. GESTION_API_URL=http://localhost:8001 - never set on users' PCs
+const envApiUrl = isNode && process.env.GESTION_API_URL ? process.env.GESTION_API_URL.replace(/\/+$/, '') : null;
+const API_URL = envApiUrl || configuredApiUrl || DEFAULT_LOCAL_API;
 console.log(`[API Client] Using Base URL: ${API_URL}`);
 console.log(`[API Client] 🌐 DDNS URL: https://redouan.ddns.net/facture`);
 console.log(`[API Client] 🏠 Localhost URL: https://redouan.ddns.net/facture`);
@@ -528,6 +531,73 @@ const service = {
 
     saveCompanyPdfText: async (companyCode, data) => {
         const res = await apiClient.put(`/company-pdf-text/${companyCode}`, data);
+        return res.data;
+    },
+
+    // Automatic backup (server side): status, manual start, and this PC's local databases
+    getBackupStatus: async () => {
+        const res = await apiClient.get('/backup/status');
+        return res.data;
+    },
+
+    runBackup: async () => {
+        // 409 (already running) / 429 (too soon) / 503 (not configured) carry a readable message
+        const res = await apiClient.post('/backup/run', {}, { validateStatus: (status) => status < 500 || status === 503 });
+        return res.data;
+    },
+
+    // Import (restore) a backup: start with the backup password, send the archive in chunks, then finish
+    backupImportStart: async (password) => {
+        const res = await apiClient.post('/backup/import/start', { password }, { validateStatus: (status) => status < 600 });
+        return res.data;
+    },
+
+    backupImportChunk: async (importId, index, buffer) => {
+        if (!FormDataNode) throw new Error('form-data package missing');
+        const form = new FormDataNode();
+        form.append('index', String(index));
+        form.append('chunk', buffer, { filename: `chunk_${index}` });
+        const res = await apiClient.post(`/backup/import/${importId}/chunk`, form, {
+            headers: form.getHeaders(),
+            timeout: 300000,
+            maxBodyLength: Infinity,
+            validateStatus: (status) => status < 600
+        });
+        return { status: res.status, data: res.data };
+    },
+
+    backupImportFinish: async (importId) => {
+        const res = await apiClient.post(`/backup/import/${importId}/finish`, {}, { validateStatus: (status) => status < 600 });
+        return res.data;
+    },
+
+    // Import directly from Telegram: the server downloads the backup itself
+    backupTelegramList: async () => {
+        const res = await apiClient.get('/backup/telegram/list', { timeout: 60000, validateStatus: (status) => status < 600 });
+        return res.data;
+    },
+
+    backupImportTelegram: async (password, backupId) => {
+        const res = await apiClient.post('/backup/import/telegram', { password, backupId }, { timeout: 60000, validateStatus: (status) => status < 600 });
+        return res.data;
+    },
+
+    backupImportCancel: async (importId) => {
+        const res = await apiClient.delete(`/backup/import/${importId}`);
+        return res.data;
+    },
+
+    uploadBackupPcData: async (pcName, files) => {
+        // files: [{ name, buffer }] - the small local .db files of this PC
+        if (!FormDataNode) throw new Error('form-data package missing');
+        const form = new FormDataNode();
+        form.append('pc_name', pcName);
+        for (const file of files) form.append('files', file.buffer, { filename: file.name });
+        const res = await apiClient.post('/backup/pc-data', form, {
+            headers: form.getHeaders(),
+            timeout: 120000,
+            maxBodyLength: Infinity
+        });
         return res.data;
     }
 };

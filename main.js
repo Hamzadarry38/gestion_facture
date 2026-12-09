@@ -14,6 +14,7 @@ const { registerSKMHandlers } = require('./database/ipc-handlers-skm');
 const { registerDynamicCompanyHandlers } = require('./database/ipc-handlers-dynamic');
 const { initAutoUpdater, checkForUpdates, setLanguage } = require('./updater');
 const { migrateAllToPostgres } = require('./database/migration-utils');
+const { registerBackupHandlers } = require('./database/backup-client');
 
 let mainWindow;
 
@@ -1039,6 +1040,7 @@ app.whenReady().then(async () => {
   setupPdfHandlers();
   setupPdfExportImportHandlers();
   setupPdfTextHandlers();
+  registerBackupHandlers(ipcMain, app);
   setupExcelExportHandler();
   setupBackupHandlers();
 

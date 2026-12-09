@@ -86,12 +86,57 @@ try {
 
 console.log('🚀 Step 2: Building and publishing with electron-builder...\n');
 
+// Files the app's auto-update needs: the release only goes public when all of them are on GitHub
+const REQUIRED_ASSETS = [
+    'latest.yml',
+    `Gestion-des-Factures-Setup-${version}.exe`,
+    `Gestion-des-Factures-Setup-${version}.exe.blockmap`,
+    `Gestion-des-Factures-${version}.exe`
+];
+
+async function githubApi(method, apiPath, body) {
+    const res = await fetch(`https://api.github.com/repos/${repoOwner}/${repoName}${apiPath}`, {
+        method,
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'gestion-facture-publish'
+        },
+        body: body ? JSON.stringify(body) : undefined
+    });
+    if (!res.ok) throw new Error(`GitHub API ${method} ${apiPath}: HTTP ${res.status}`);
+    return res.json();
+}
+
+// The release is uploaded as a draft (build.publish[0].releaseType = "draft"): nobody sees it while
+// the big .exe files upload. Publish it only once every file the update needs is there.
+async function publishDraftRelease() {
+    const releases = await githubApi('GET', '/releases?per_page=30');
+    const release = releases.find(r => r.tag_name === `v${version}`);
+    if (!release) throw new Error(`release v${version} not found on GitHub`);
+
+    const uploaded = (release.assets || []).filter(a => a.state === 'uploaded').map(a => a.name);
+    const missing = REQUIRED_ASSETS.filter(name => !uploaded.includes(name));
+    if (missing.length) throw new Error(`missing files on GitHub: ${missing.join(', ')}`);
+
+    if (release.draft) {
+        await githubApi('PATCH', `/releases/${release.id}`, { draft: false, make_latest: 'true' });
+    }
+}
+
+(async () => {
 try {
-    execSync('electron-builder --win --publish always', {
+    // Run the project's own electron-builder (it is not on PATH when this script runs with plain "node")
+    const builderBin = path.join(__dirname, 'node_modules', '.bin',
+        process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder');
+    execSync(`"${builderBin}" --win --publish always`, {
         stdio: 'inherit',
         env: { ...process.env, GH_TOKEN: token }
     });
-    
+
+    console.log('\n🔎 Checking that every file reached GitHub...');
+    await publishDraftRelease();
+
     console.log('\n✅ Build and publish completed successfully!');
     console.log('\n📋 Release Information:');
     console.log(`   Repository: ${repoOwner}/${repoName}`);
@@ -107,6 +152,9 @@ try {
     console.log('   They may take a few seconds to appear in the release page.');
     
 } catch (error) {
-    console.error('\n❌ Build failed:', error.message);
+    console.error('\n❌ Build or upload failed:', error.message);
+    console.error('   The release stays a hidden draft, so the app does not offer a broken update.');
+    console.error('   Run "npm run deploy" again with the same version to finish it.');
     process.exit(1);
 }
+})();

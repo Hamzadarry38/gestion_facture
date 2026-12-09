@@ -138,17 +138,51 @@ test('rows alternate white / gray, no separator lines', async () => {
     assert.ok(!/\n0\.78\d* G\n/.test(text), 'no light-gray separator line (200,200,200)');
 });
 
-test('bon de travaux: CAP NORD design, title BON DE TRAVAUX, no prices, no totals', async () => {
+test('bon de travaux: CAP NORD design and the same full table as the facture (prices and totals), like MULTI', async () => {
     const ctx = buildContext(invoices);
     const { text } = await render(ctx, 1, { mode: 'bon_travaux' });
     assert.ok(text.includes('BON DE TRAVAUX'));
     assert.ok(text.includes('CAP NORD CHANTIERS'));
-    assert.ok(text.includes('FCNC012026'));
+    // only the N° Order, never the DOCUMENT N° on a bon de travaux
+    assert.ok(text.includes('N\xb0 Order : ') && text.includes('RMTBPO266062'), 'N\xb0 Order shown');
+    assert.ok(!text.includes('DOCUMENT N'), 'no DOCUMENT N\xb0 label');
+    assert.ok(!text.includes('(FCNC012026)'), 'no document number');
     assert.ok(text.includes('Travaux de maconnerie'));
-    for (const s of ['PU HT', 'TOTALE HT', 'TOTAL HT', 'TOTAL TTC', '6 500.00', '10 728.00', 'Arr\xeat']) {
-        assert.ok(!text.includes(s), `bon de travaux should not contain "${s}"`);
+    for (const s of ['QTE', 'DESIGNATION', 'PU HT', 'TOTALE HT', '6 500.00', '61.00', '2 440.00',
+        'TOTAL HT', 'TVA 20%', 'TOTAL TTC', '8 940.00', '1 788.00', '10 728.00']) {
+        assert.ok(text.includes(s), `bon de travaux should contain "${s}"`);
     }
+    assert.ok(!text.includes('Arr\xeat'), 'no "arrêtée à la somme de" on a bon de travaux');
+    assert.ok(!text.includes('(FACTURE)'), 'title is BON DE TRAVAUX, not FACTURE');
     assert.ok(text.includes('004041460000051'), 'company footer is there');
+});
+
+test('bon de travaux of a document converted from MULTI: every product line with quantity, price and total', async () => {
+    const converted = {
+        5: {
+            ...base, id: 5, document_type: 'facture', document_numero: 'FCNC052026', client_nom: 'CLIENT CONVERTI',
+            tva_rate: 20, total_ht: 3500, montant_tva: 700, total_ttc: 4200,
+            products: [
+                { designation: 'rtg4ewrfgerg', quantite: 10, prix_unitaire_ht: 150, total_ht: 1500 },
+                { designation: 'rfg my name is welcome today peresdddgs fd vrd g', quantite: 20, prix_unitaire_ht: 100, total_ht: 2000 },
+            ],
+        },
+    };
+    const ctx = buildContext(converted);
+    const { text, pages } = await render(ctx, 5, { mode: 'bon_travaux' });
+    assert.equal(pages, 1);
+    for (const s of ['rtg4ewrfgerg', '150.00', '1 500.00', '100.00', '2 000.00', '3 500.00', '700.00', '4 200.00', 'TVA 20%']) {
+        assert.ok(text.includes(s), `bon de travaux should contain "${s}"`);
+    }
+    // no N° Order on this document: neither the order line nor the DOCUMENT N° is printed
+    assert.ok(!text.includes('DOCUMENT N') && !text.includes('FCNC052026') && !text.includes('N\xb0 Order'));
+    assert.ok(text.includes('DATE : '));
+});
+
+test('facture and devis still show DOCUMENT N\xb0', async () => {
+    const ctx = buildContext(invoices);
+    const { text } = await render(ctx, 1, {});
+    assert.ok(text.includes('DOCUMENT N\xb0 : ') && text.includes('FCNC012026') && text.includes('RMTBPO266062'));
 });
 
 test('company information saved by the user is printed instead of the defaults', async () => {

@@ -133,6 +133,10 @@ function CompanySelectPage() {
                             <span class="icon">👥</span>
                             <span>Gérer les utilisateurs</span>
                         </button>
+                        <button class="footer-btn" id="backupBtn" style="display: none;" onclick="window.showBackupPanel && window.showBackupPanel()">
+                            <span class="icon">💾</span>
+                            <span>Sauvegarde / Import · <span dir="rtl">نسخ / استيراد</span></span>
+                        </button>
                         <button class="footer-btn" id="changePasswordBtn">
                             <span class="icon">🔐</span>
                             <span>Change Password</span>
@@ -254,6 +258,8 @@ function initCompanySelectPage() {
 
     if (canManageUsers) {
         if (manageUsersBtn) manageUsersBtn.style.display = 'flex';
+        const backupBtn = document.getElementById('backupBtn');
+        if (backupBtn) backupBtn.style.display = 'flex';
         // Only update counts for admins
         updatePendingCounts();
     }

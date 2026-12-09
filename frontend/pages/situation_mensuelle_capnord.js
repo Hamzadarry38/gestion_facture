@@ -387,101 +387,6 @@ function formatAmountCapNord(amount) {
     return parts.join('.');
 }
 
-// Add header to PDF page
-function addHeaderToPDFCapNord(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg, pdfText) {
-    // Add company logo from DOM (same approach as pdf_helpers_capnord.js)
-    try {
-        const logoImg = document.querySelector('img[src*="capnord.png"]') ||
-            document.querySelector('img[alt="CAP NORD CHANTIERS"]') ||
-            document.querySelector('img[data-asset*="capnord"]');
-        if (logoImg && logoImg.src && logoImg.complete) {
-            const canvas = document.createElement('canvas');
-            canvas.width = logoImg.naturalWidth || 200;
-            canvas.height = logoImg.naturalHeight || 200;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(logoImg, 0, 0);
-            const imgData = canvas.toDataURL('image/png');
-            doc.addImage(imgData, 'PNG', 15, 8, 20, 20);
-        }
-    } catch (error) {
-        console.log('Logo not available for Mensuelle:', error.message);
-    }
-
-    // Company Name - Left aligned, shifted right for logo space
-    doc.setFontSize(18);
-    doc.setTextColor(...darkGrayColor);
-    doc.setFont(undefined, 'bold');
-    doc.text((pdfText && pdfText.company_name) || 'CAP NORD CHANTIERS', 38, 18);
-
-    // Document Type - Right aligned, underlined
-    doc.setFontSize(18);
-    doc.setFont(undefined, 'bold');
-    doc.text('SITUATION', 195, 18, { align: 'right' });
-    doc.setLineWidth(0.5);
-    doc.line(195 - doc.getTextWidth('SITUATION'), 19, 195, 19);
-
-    // Month and Year - Right side, LARGER and more prominent
-    doc.setFontSize(14);
-    doc.setFont(undefined, 'bold');
-    doc.setTextColor(...darkGrayColor);
-    doc.text(`${monthNames[month].toUpperCase()} ${year}`, 195, 28, { align: 'right' });
-
-    doc.setFontSize(8);
-    doc.setFont(undefined, 'normal');
-    doc.setTextColor(0, 0, 0);
-    doc.text(`Date : ${new Date().toLocaleDateString('fr-FR')}`, 195, 34, { align: 'right' });
-
-    // Email and Address - Left side with gray background (ONE BOX)
-    doc.setFillColor(...darkGrayColor);
-    doc.rect(15, 38, 80, 6, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(8);
-    doc.text('Email: ' + ((pdfText && pdfText.header_email) || 'errbahiabderrahim@gmail.com'), 17, 42);
-
-    doc.setFillColor(...lightGrayBg);
-    doc.rect(15, 44, 80, 6, 'F');
-    doc.setTextColor(0, 0, 0);
-    doc.setFontSize(7);
-    doc.text((pdfText && pdfText.header_address) || 'AV HASSAN II RESIDENCE NORA D1 APP N°4', 17, 48);
-
-    // Client Info - Right side with gray background (ONE BOX)
-    doc.setFillColor(...darkGrayColor);
-    doc.rect(115, 38, 80, 6, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(8);
-    doc.text(`SITUATION à : ${client.nom}`, 117, 42);
-
-    // Only show ICE if it exists and is not '0'
-    if (client.ice && client.ice !== '0') {
-        doc.setFillColor(...lightGrayBg);
-        doc.rect(115, 44, 80, 6, 'F');
-        doc.setTextColor(0, 0, 0);
-        doc.setFontSize(7);
-        doc.text(`ICE : 555 ${client.ice}`, 117, 48);
-    }
-}
-
-// Add footer to PDF page
-function addFooterToPDFCapNord(doc, pageNumber, totalPages, pdfText) {
-    doc.setTextColor(0, 0, 0);
-    doc.setFontSize(8.5);
-    doc.setFont(undefined, 'normal');
-    doc.text((pdfText && pdfText.footer_line1) || 'TP N°: 51807505 | NIF : 73382449 | RC N° : 40739 | CNSS : 7224505', 105, 282, { align: 'center' });
-    doc.text((pdfText && pdfText.footer_line2) || 'ICE : 004041460000051', 105, 286, { align: 'center' });
-    doc.text((pdfText && pdfText.footer_line3) || 'Tel: +212 661 307 323', 105, 289, { align: 'center' });
-}
-
-// Add page numbering
-function addPageNumberingCN(doc) {
-    const pageCount = doc.internal.getNumberOfPages();
-    doc.setFontSize(7.5);
-    doc.setTextColor(100, 100, 100); // Light gray
-    for (let i = 1; i <= pageCount; i++) {
-        doc.setPage(i);
-        doc.text(`Page ${i} / ${pageCount}`, 105, 293, { align: 'center' });
-    }
-}
-
 // Show sort selection modal before generating PDF
 function showSortSelectionModalCapNord(clientId, month, year, selectedInvoices, manualInvoices, previousOverlay) {
     const sortOverlay = document.createElement('div');
@@ -773,236 +678,64 @@ window.generateSituationMensuelleCapNord = async function (clientId, month, year
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
-        // Load editable PDF text
-        const pdfText = await window.loadCompanyPdfText('CAPNORD');
-        if (window.loadCapNordCompanyInfo) await window.loadCapNordCompanyInfo(); // editable company info (bank, RIB...)
-
-        const darkGrayColor = [96, 125, 139]; // #607D8B
-        const lightGrayBg = [236, 239, 241]; // #ECEFF1
+        // Same CAP NORD design as the facture: header, table, totals and footer (pdf_helpers_capnord.js)
+        const kit = await window.createCapNordPdfKit(doc);
 
         const monthNames = ['', 'JANVIER', 'FEVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN',
             'JUILLET', 'AOUT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DECEMBRE'];
+        const monthLabels = ['', 'JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN',
+            'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'];
 
-        let pageNumber = 1;
-        const pages = [];
-
-        // Add first page header
-        addHeaderToPDFCapNord(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg, pdfText);
-
-        // Table Header - Gray background
-        const startY = 60;
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(15, startY, 180, 7, 'F');
-
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'bold');
-        doc.text('TYPE', 18, startY + 5);
-        doc.text('NUMERO', 55, startY + 5);
-        doc.text('DATE', 115, startY + 5);
-        doc.text('PRIX TOTAL HT', 188, startY + 5, { align: 'right' });
-
-        // Table Body
-        let currentY = startY + 10;
-        doc.setTextColor(0, 0, 0);
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(9);
+        kit.header({
+            title: 'SITUATION',
+            left: [
+                { label: 'PÉRIODE : ', value: `${monthLabels[month]} ${year}` },
+                { label: 'DATE : ', value: new Date().toLocaleDateString('fr-FR') }
+            ],
+            client: { name: client.nom, ice: client.ice }
+        });
 
         let totalHT = 0;
         let totalTVA = 0;
         let totalTTC = 0;
-
-        allInvoices.forEach((inv, index) => {
+        const rows = allInvoices.map((inv) => {
             const ht = parseFloat(inv.total_ht || 0);
             const ttc = parseFloat(inv.total_ttc || 0);
-            // Smart fallback for TVA: use stored value, or calculate difference
-            const tva = parseFloat(inv.montant_tva || 0) || (ttc - ht);
-
+            // TVA: stored value, else TTC - HT; a manual line (HT only) adds no TVA
+            const tva = parseFloat(inv.montant_tva || 0) || (ttc > 0 ? ttc - ht : 0);
             totalHT += ht;
             totalTVA += tva;
             totalTTC += (ttc || (ht + tva));
 
-            let typeLabel = '';
-            let mainNumero = '';
-
-            if (inv.document_type === 'facture') {
-                typeLabel = 'FACTURE';
-                mainNumero = inv.document_numero || '-';
-            } else if (inv.document_type === 'devis') {
-                typeLabel = 'DEVIS';
-                mainNumero = inv.document_numero_devis || inv.document_numero || '-';
-            }
-
-            // Increase row height if Order number or BL exists
-            const hasOrderOrBL = (includeOrder && (inv.document_numero_Order || inv.document_numero_order)) || (includeBL && inv.document_numero_BL);
-            const rowHeight = hasOrderOrBL ? 10 : 8;
-
-            // Check if we need a new page BEFORE drawing
-            if (currentY + rowHeight > 220) {
-                pages.push(pageNumber);
-                doc.addPage();
-                addHeaderToPDFCapNord(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg, pdfText);
-                pageNumber++;
-
-                // Re-draw table header on new page
-                const newStartY = 60;
-                doc.setFillColor(...darkGrayColor);
-                doc.rect(15, newStartY, 180, 7, 'F');
-
-                doc.setTextColor(255, 255, 255);
-                doc.setFontSize(9);
-                doc.setFont(undefined, 'bold');
-                doc.text('TYPE', 18, newStartY + 5);
-                doc.text('NUMERO', 55, newStartY + 5);
-                doc.text('DATE', 115, newStartY + 5);
-                doc.text('PRIX TOTAL HT', 188, newStartY + 5, { align: 'right' });
-
-                currentY = newStartY + 10;
-                doc.setTextColor(0, 0, 0);
-                doc.setFont(undefined, 'normal');
-                doc.setFontSize(9);
-            }
-
-            // Alternating row colors - extend height for rows with Order number or BL
-            if (index % 2 === 0) {
-                doc.setFillColor(245, 245, 245);
-                const bgHeight = hasOrderOrBL ? rowHeight + 1 : rowHeight;
-                doc.rect(15, currentY - 3, 180, bgHeight, 'F');
-            }
-
-            // TYPE column
-            doc.setFontSize(8);
-            doc.setFont(undefined, 'normal');
-            doc.setTextColor(0, 0, 0);
-            doc.text(typeLabel, 18, currentY + 3);
-
-            // NUMERO column (with Order number and/or BL if exists)
-            doc.setFontSize(8);
-            doc.setFont(undefined, 'normal');
-            doc.text(mainNumero, 55, currentY + 3);
-
-            // Add Order number and/or BL below if exists (smaller font)
-            if (includeOrder && (inv.document_numero_Order || inv.document_numero_order) && includeBL && inv.document_numero_BL) {
-                doc.setFontSize(6.5);
-                doc.setTextColor(33, 150, 243);
-                doc.text(`Order: ${inv.document_numero_Order || inv.document_numero_order}`, 55, currentY + 6);
-                doc.setTextColor(76, 175, 80);
-                doc.text(`| BL: ${inv.document_numero_BL}`, 55 + doc.getTextWidth(`Order: ${inv.document_numero_Order || inv.document_numero_order} `) + 1, currentY + 6);
-                doc.setTextColor(0, 0, 0);
-            } else if (includeOrder && (inv.document_numero_Order || inv.document_numero_order)) {
-                doc.setFontSize(6.5);
-                doc.setTextColor(33, 150, 243);
-                doc.text(`Order: ${inv.document_numero_Order || inv.document_numero_order}`, 55, currentY + 6);
-                doc.setTextColor(0, 0, 0);
-            } else if (includeBL && inv.document_numero_BL) {
-                doc.setFontSize(6.5);
-                doc.setTextColor(76, 175, 80);
-                doc.text(`BL: ${inv.document_numero_BL}`, 55, currentY + 6);
-                doc.setTextColor(0, 0, 0);
-            }
-
-            // DATE column
-            doc.setFontSize(8);
-            doc.text((window.safeParseDate||function(d){return new Date(d)})(inv.document_date).toLocaleDateString('fr-FR'), 115, currentY + 3);
-
-            // PRIX TOTAL HT column
-            doc.setFontSize(7.5);
-            doc.text(`${formatAmountCapNord(ht)} DH`, 188, currentY + 3, { align: 'right' });
-
-            currentY += rowHeight;
+            const isDevis = inv.document_type === 'devis';
+            const numero = isDevis ? (inv.document_numero_devis || inv.document_numero || '-') : (inv.document_numero || '-');
+            const order = inv.document_numero_Order || inv.document_numero_order;
+            const subs = [];
+            if (includeOrder && order) subs.push({ text: `Order: ${order}`, color: kit.BLUE_LABEL });
+            if (includeBL && inv.document_numero_BL) subs.push({ text: `BL: ${inv.document_numero_BL}`, color: [56, 142, 60] });
+            return {
+                cells: [
+                    isDevis ? 'DEVIS' : 'FACTURE',
+                    numero,
+                    (window.safeParseDate || function (d) { return new Date(d); })(inv.document_date).toLocaleDateString('fr-FR'),
+                    kit.format(ht)
+                ],
+                subs: { 1: subs }
+            };
         });
 
-        // Fixed position for Remarques and Totals
-        const fixedBottomY = 235;
-
-        // Check if we need a new page for totals
-        if (currentY > fixedBottomY - 10) {
-            pages.push(pageNumber);
-            pageNumber++;
-            doc.addPage();
-            addHeaderToPDFCapNord(doc, client, month, year, monthNames, darkGrayColor, lightGrayBg, pdfText);
-        }
-
-        // Calculate amount in words from totalTTC
-        const amountInWords = numberToFrenchWordsCapNord(totalTTC);
-
-        // Remarques section - Left side
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(15, fixedBottomY, 85, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(8);
-        doc.setFont(undefined, 'bold');
-        doc.text('Remarques et instructions de paiement :', 17, fixedBottomY + 4);
-
-        doc.setFillColor(255, 255, 255);
-        doc.rect(15, fixedBottomY + 6, 85, 12, 'F');
-        doc.setDrawColor(200, 200, 200);
-        doc.setLineWidth(0.1);
-        doc.rect(15, fixedBottomY + 6, 85, 12);
-        doc.setTextColor(0, 0, 0);
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(8);
-        doc.text(((window._capnordInfoCache && window._capnordInfoCache.bank) || 'ATTIJARI WAFA BANK'), 17, fixedBottomY + 10);
-        doc.text('RIB : ' + ((window._capnordInfoCache && window._capnordInfoCache.rib) || '007 720 0005975000001019 19'), 17, fixedBottomY + 15);
-
-        // Totals - Right side with gray background (same Y position)
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(110, fixedBottomY, 85, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'bold');
-        doc.text('TOTAL HT', 113, fixedBottomY + 4);
-        doc.text(`${formatAmountCapNord(totalHT)} DH`, 192, fixedBottomY + 4, { align: 'right' });
-
-        doc.setFillColor(255, 255, 255);
-        doc.rect(110, fixedBottomY + 6, 85, 6, 'F');
-        doc.setDrawColor(200, 200, 200);
-        doc.rect(110, fixedBottomY + 6, 85, 6);
-        doc.setTextColor(0, 0, 0);
-        doc.text('TOTAL TVA', 113, fixedBottomY + 10);
-        doc.text(`${formatAmountCapNord(totalTVA)} DH`, 192, fixedBottomY + 10, { align: 'right' });
-
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(110, fixedBottomY + 12, 85, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.text('TOTAL TTC', 113, fixedBottomY + 16);
-        doc.text(`${formatAmountCapNord(totalTTC)} DH`, 192, fixedBottomY + 16, { align: 'right' });
-
-        // Amount in words
-
-        // Determine document type based on selected invoices
-        const documentTypes = new Set(allInvoices.map(inv => inv.document_type));
-        let shouldShowText = false;
-        let documentLabel = '';
-        let genderPrefix = '';
-        let genderSuffix = '';
-
-        // Only show text if EXACTLY ONE type is selected AND it's Facture or Devis
-        if (documentTypes.size === 1) {
-            const singleType = Array.from(documentTypes)[0];
-            if (singleType === 'facture') {
-                documentLabel = 'Facture';
-                genderPrefix = 'La Présente';
-                genderSuffix = 'Arrêtée';
-                shouldShowText = true;
-            } else if (singleType === 'devis') {
-                documentLabel = 'Devis';
-                genderPrefix = 'Le Présent';
-                genderSuffix = 'Arrêté';
-                shouldShowText = true;
-            }
-        }
-
-        // Removed amount in words text
-
-        // Add page numbering to all pages
-        pages.push(pageNumber);
-        const totalPages = pages.length;
-
-        for (let i = 0; i < totalPages; i++) {
-            doc.setPage(i + 1);
-            addFooterToPDFCapNord(doc, i + 1, totalPages, pdfText);
-        }
+        kit.table([
+            { label: 'TYPE', width: 26, align: 'center' },
+            { label: 'NUMERO', width: 60, align: 'left' },
+            { label: 'DATE', width: 34, align: 'center' },
+            { label: 'PRIX TOTAL HT', width: 48.5, align: 'right' }
+        ], rows);
+        kit.totals([
+            { label: 'TOTAL HT', value: totalHT, dark: true },
+            { label: 'TOTAL TVA', value: totalTVA, dark: false },
+            { label: 'TOTAL TTC', value: totalTTC, dark: true }
+        ]);
+        kit.footers();
 
         // Save PDF
         const monthName = monthNames[month];

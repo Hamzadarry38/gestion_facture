@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "main": "migrate-to-pg.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/",
+    "backup:check": "node backup/run-backup.js --check",
+    "backup:now": "node backup/run-backup.js",
     "start": "node server.js"
   },
   "keywords": [],
@@ -11,10 +13,12 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@zip.js/zip.js": "^2.25.1",
     "axios": "^1.13.2",
     "body-parser": "^2.2.2",
     "cors": "^2.8.6",
     "express": "^5.2.1",
+    "multer": "^2.5.0",
     "pg": "^8.17.2"
   }
 }

@@ -460,6 +460,21 @@ contextBridge.exposeInMainWorld('electron', {
     delete: (code) => ipcRenderer.invoke('db:pdfCompanies:delete', code)
   },
 
+  // Automatic server backup (database + PDFs + attachments -> Telegram)
+  backup: {
+    status: () => ipcRenderer.invoke('backup:status'),
+    run: () => ipcRenderer.invoke('backup:run'),
+    importPick: () => ipcRenderer.invoke('backup:import:pick'),
+    importRun: (paths, password) => ipcRenderer.invoke('backup:import:run', paths, password),
+    telegramList: () => ipcRenderer.invoke('backup:telegram:list'),
+    importTelegram: (password, backupId) => ipcRenderer.invoke('backup:import:telegram', password, backupId),
+    onImportProgress: (callback) => {
+      const listener = (event, progress) => callback(progress);
+      ipcRenderer.on('backup:import:progress', listener);
+      return () => ipcRenderer.removeListener('backup:import:progress', listener);
+    }
+  },
+
   // Company PDF Text (Header/Footer editor)
   pdfText: {
     get: (companyCode) => ipcRenderer.invoke('pdfText:get', companyCode),

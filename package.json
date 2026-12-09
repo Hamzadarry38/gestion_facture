@@ -1,6 +1,6 @@
 {
   "name": "gestion-factures",
-  "version": "1.7.8",
+  "version": "1.7.9",
   "description": "Application de gestion des factures",
   "main": "main.js",
   "scripts": {
@@ -55,7 +55,14 @@
       "!.env",
       "!.env.*",
       "!tests",
-      "!backend-api.rar"
+      "!backend-api.rar",
+      "!backend-api",
+      "!backups",
+      "!uploads",
+      "!attachments",
+      "!restore_*",
+      "!**/.env",
+      "!**/.env.*"
     ],
     "win": {
       "target": [
@@ -100,7 +107,7 @@
         "provider": "github",
         "owner": "Hamzadarry38",
         "repo": "gestion_facture",
-        "releaseType": "release"
+        "releaseType": "draft"
       }
     ]
   },

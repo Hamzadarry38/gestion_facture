@@ -322,156 +322,39 @@ window.generateSituationAnnuelleCapNord = async function (clientId, year, select
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
-        // Load editable PDF text
-        const pdfText = await window.loadCompanyPdfText('CAPNORD');
-        if (window.loadCapNordCompanyInfo) await window.loadCapNordCompanyInfo(); // editable company info (bank, RIB...)
+        // Same CAP NORD design as the facture: header, table, totals and footer (pdf_helpers_capnord.js)
+        const kit = await window.createCapNordPdfKit(doc);
 
-        // Colors - matching Mensuelle style
-        const darkGrayColor = [96, 125, 139]; // #607D8B
-        const lightGrayBg = [236, 239, 241];  // #ECEFF1
-
-        // Generate Title String
-        const monthNamesUpper = ['', 'JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'];
-        let dateRangeStr = `${year}`;
-
-        if (selectedMonths.length > 0 && selectedMonths.length < 12) {
-            const sorted = selectedMonths.sort((a, b) => a - b);
-            let isContiguous = true;
-            for (let i = 0; i < sorted.length - 1; i++) {
-                if (sorted[i + 1] !== sorted[i] + 1) {
-                    isContiguous = false;
-                    break;
-                }
-            }
-
-            if (isContiguous) {
-                if (sorted.length === 1) {
-                    dateRangeStr = `${monthNamesUpper[sorted[0]]} ${year}`;
-                } else {
-                    const startMonthName = monthNamesUpper[sorted[0]];
-                    const endMonthName = monthNamesUpper[sorted[sorted.length - 1]];
-                    const prefix = ['AVRIL', 'AOÛT', 'OCTOBRE'].includes(startMonthName) ? "D'" : "DE ";
-                    dateRangeStr = `${prefix}${startMonthName} À ${endMonthName} ${year}`;
-                }
-            } else {
-                dateRangeStr = sorted.map(m => monthNamesUpper[m]).join(', ') + ` ${year}`;
-            }
-        } else {
-            dateRangeStr = `${year}`;
-        }
-
-        addHeaderToPDFAnnuelleCapNord(doc, client, dateRangeStr, darkGrayColor, lightGrayBg, pdfText);
-
-        // Dynamic Column Positioning
-        const startX = 35;
-        const endX = 125;
-        const totalWidth = endX - startX;
-
-        let activeColumns = [];
-        if (includeFacture) activeColumns.push({ label: 'Nbr FACTURES', key: 'facturesCount' });
-        if (includeDevis) activeColumns.push({ label: 'Nbr DEVIS', key: 'devisCount' });
-
-        const columnWidth = totalWidth / activeColumns.length;
-
-        activeColumns.forEach((col, index) => {
-            col.x = startX + (columnWidth * index) + (columnWidth / 2);
+        kit.header({
+            title: 'SITUATION',
+            left: [
+                { label: 'PÉRIODE : ', value: periodLabelCapNord(year, selectedMonths, `${year}`) },
+                { label: 'DATE : ', value: new Date().toLocaleDateString('fr-FR') }
+            ],
+            client: { name: client.nom, ice: client.ice }
         });
 
-        // Table Header - starts after header boxes (same as Mensuelle)
-        const startY = 60;
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(14, startY, 182, 10, 'F');
+        const countColumns = [];
+        if (includeFacture) countColumns.push({ label: 'Nbr FACTURES', key: 'facturesCount' });
+        if (includeDevis) countColumns.push({ label: 'Nbr DEVIS', key: 'devisCount' });
+        const monthWidth = 40;
+        const countWidth = 28;
+        const moneyWidth = (kit.TABLE_WIDTH - monthWidth - countWidth * countColumns.length) / 2;
 
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'bold');
-        doc.text('MOIS', 20, startY + 6.5);
-
-        activeColumns.forEach(col => {
-            doc.text(col.label, col.x, startY + 6.5, { align: 'center' });
-        });
-
-        doc.text('TOTAL H.T', 140, startY + 6.5, { align: 'right' });
-        doc.text('TOTAL T.T.C', 190, startY + 6.5, { align: 'right' });
-
-        /* REMOVED TOTAL ROW AS PER USER REQUEST
-        // Total Row
-        doc.setFillColor(...redColor); 
-        doc.rect(14, currentY, 182, 10, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFont(undefined, 'bold');
-        // doc.text('TOTAL GÉNÉRAL', 20, currentY + 6.5);
-        
-        // Sum of all counts
-        const totalFactures = monthsData.reduce((sum, row) => sum + row.facturesCount, 0);
-        const totalDevis = monthsData.reduce((sum, row) => sum + row.devisCount, 0);
-
-        const totalsMap = {
-            'facturesCount': totalFactures,
-            'devisCount': totalDevis
-        };
-
-        activeColumns.forEach(col => {
-            doc.text(totalsMap[col.key].toString(), col.x, currentY + 6.5, { align: 'center' });
-        });
-        
-        doc.text(formatAmountCapNord(grandTotalHT), 140, currentY + 6.5, { align: 'right' });
-        doc.text(formatAmountCapNord(grandTotalTTC), 190, currentY + 6.5, { align: 'right' });
-        */
-
-        // Table Content
-        doc.setFont(undefined, 'normal');
-        let currentY = startY + 10;
-
-        monthsData.forEach((row, index) => {
-            // Alternating row background
-            if (index % 2 === 1) {
-                doc.setFillColor(...lightGrayBg); // Light gray alternating rows
-                doc.rect(14, currentY, 182, 8, 'F');
-            }
-
-            doc.setTextColor(0, 0, 0);
-            doc.text(row.monthName, 20, currentY + 5.5);
-
-            activeColumns.forEach(col => {
-                doc.text(row[col.key].toString(), col.x, currentY + 5.5, { align: 'center' });
-            });
-
-            doc.text(formatAmountCapNord(row.totalHT), 140, currentY + 5.5, { align: 'right' });
-            doc.text(formatAmountCapNord(row.totalTTC), 190, currentY + 5.5, { align: 'right' });
-
-            currentY += 8;
-        });
-
-        // Totals Footer
-        currentY += 10;
-
-        doc.setFillColor(255, 255, 255); // White for HT
-        doc.rect(110, currentY, 85, 8, 'F');
-        doc.setFont(undefined, 'bold');
-        doc.text('TOTAL HT :', 113, currentY + 5.5);
-        doc.text(`${formatAmountCapNord(grandTotalHT)} DH`, 192, currentY + 5.5, { align: 'right' });
-
-        currentY += 8;
-        doc.setFillColor(255, 255, 255); // White for TVA
-        doc.rect(110, currentY, 85, 8, 'F');
-        doc.text('TOTAL TVA :', 113, currentY + 5.5);
-        doc.text(`${formatAmountCapNord(grandTotalTVA)} DH`, 192, currentY + 5.5, { align: 'right' });
-
-        currentY += 8;
-        doc.setFillColor(...darkGrayColor); // Gray for TTC (matching header)
-        doc.rect(110, currentY, 85, 8, 'F');
-        doc.setTextColor(255, 255, 255); // White text
-        doc.setFont(undefined, 'bold'); // Explicitly bold
-        doc.text('TOTAL TTC :', 113, currentY + 5.5);
-        doc.text(`${formatAmountCapNord(grandTotalTTC)} DH`, 192, currentY + 5.5, { align: 'right' });
-
-        // Add footer to all pages
-        const totalPages1 = doc.internal.getNumberOfPages();
-        for (let i = 1; i <= totalPages1; i++) {
-            doc.setPage(i);
-            addFooterToPDFCapNord(doc, i, totalPages1, pdfText);
-        }
+        kit.table([
+            { label: 'MOIS', width: monthWidth, align: 'left' },
+            ...countColumns.map((c) => ({ label: c.label, width: countWidth, align: 'center' })),
+            { label: 'TOTAL H.T', width: moneyWidth, align: 'right' },
+            { label: 'TOTAL T.T.C', width: moneyWidth, align: 'right' }
+        ], monthsData.map((row) => ({
+            cells: [row.monthName, ...countColumns.map((c) => String(row[c.key])), kit.format(row.totalHT), kit.format(row.totalTTC)]
+        })));
+        kit.totals([
+            { label: 'TOTAL HT', value: grandTotalHT, dark: true },
+            { label: 'TOTAL TVA', value: grandTotalTVA, dark: false },
+            { label: 'TOTAL TTC', value: grandTotalTTC, dark: true }
+        ]);
+        kit.footers();
 
         // Save
         const filename = `Situation_Annuelle_${client.nom.replace(/\s+/g, '_')}_${year}_CAPNORD.pdf`;
@@ -485,20 +368,6 @@ window.generateSituationAnnuelleCapNord = async function (clientId, year, select
     }
 };
 
-function addFooterToPDFCapNord(doc, pageNumber, totalPages, pdfText) {
-    doc.setTextColor(0, 0, 0);
-    doc.setFontSize(7);
-    doc.setFont(undefined, 'normal');
-    doc.text((pdfText && pdfText.footer_line1) || 'TP N°: 51807505 | NIF : 73382449 | RC N° : 40739 | CNSS : 7224505', 105, 275, { align: 'center' });
-    doc.text((pdfText && pdfText.footer_line2) || 'ICE : 004041460000051', 105, 279, { align: 'center' });
-    doc.text((pdfText && pdfText.footer_line3) || 'Tel: +212 661 307 323', 105, 283, { align: 'center' });
-    if (pageNumber && totalPages) {
-        doc.setFontSize(8);
-        doc.setTextColor(128, 128, 128);
-        doc.text(`Page ${pageNumber} / ${totalPages}`, 105, 293, { align: 'center' });
-    }
-}
-
 function formatAmountCapNord(amount) {
     if (isNaN(amount) || amount === null || amount === undefined) {
         return '0.00';
@@ -509,79 +378,21 @@ function formatAmountCapNord(amount) {
     return parts.join('.');
 }
 
-function addHeaderToPDFAnnuelleCapNord(doc, client, dateRangeStr, darkGrayColor, lightGrayBg, pdfText) {
-    // Add company logo from DOM (same approach as pdf_helpers_capnord.js)
-    try {
-        const logoImg = document.querySelector('img[src*="capnord.png"]') ||
-            document.querySelector('img[alt="CAP NORD CHANTIERS"]') ||
-            document.querySelector('img[data-asset*="capnord"]');
-        if (logoImg && logoImg.src && logoImg.complete) {
-            const canvas = document.createElement('canvas');
-            canvas.width = logoImg.naturalWidth || 200;
-            canvas.height = logoImg.naturalHeight || 200;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(logoImg, 0, 0);
-            const imgData = canvas.toDataURL('image/png');
-            doc.addImage(imgData, 'PNG', 15, 8, 20, 20);
-        }
-    } catch (error) {
-        console.log('Logo not added:', error);
+/** "JANVIER 2026", "DE JANVIER À MARS 2026", "JANVIER, MARS 2026" or the whole year. */
+function periodLabelCapNord(year, selectedMonths, wholeYear) {
+    const names = ['', 'JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'];
+    if (!selectedMonths || selectedMonths.length === 0 || selectedMonths.length >= 12) return wholeYear;
+    const sorted = [...selectedMonths].sort((x, y) => x - y);
+    const contiguous = sorted.every((v, i) => i === 0 || v === sorted[i - 1] + 1);
+    if (sorted.length === 1) return `${names[sorted[0]]} ${year}`;
+    if (contiguous) {
+        const start = names[sorted[0]];
+        const prefix = ['AVRIL', 'AOÛT', 'OCTOBRE'].includes(start) ? "D'" : 'DE ';
+        return `${prefix}${start} À ${names[sorted[sorted.length - 1]]} ${year}`;
     }
-
-    // Company Name - Left aligned, shifted right for logo space
-    doc.setFontSize(18);
-    doc.setTextColor(...darkGrayColor);
-    doc.setFont(undefined, 'bold');
-    doc.text((pdfText && pdfText.company_name) || 'CAP NORD CHANTIERS', 38, 18);
-
-    // Document Type - Right aligned, underlined
-    doc.setFontSize(18);
-    doc.setFont(undefined, 'bold');
-    doc.text('SITUATION', 195, 18, { align: 'right' });
-    doc.setLineWidth(0.5);
-    doc.line(195 - doc.getTextWidth('SITUATION'), 19, 195, 19);
-
-    // Date Range - Right side
-    doc.setFontSize(14);
-    doc.setFont(undefined, 'bold');
-    doc.setTextColor(...darkGrayColor);
-    const splitTitle = doc.splitTextToSize(dateRangeStr, 90);
-    doc.text(splitTitle, 195, 28, { align: 'right' });
-
-    doc.setFontSize(8);
-    doc.setFont(undefined, 'normal');
-    doc.setTextColor(0, 0, 0);
-    doc.text(`Date : ${new Date().toLocaleDateString('fr-FR')}`, 195, 34, { align: 'right' });
-
-    // Email and Address - Left side with gray background
-    doc.setFillColor(...darkGrayColor);
-    doc.rect(15, 38, 80, 6, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(8);
-    doc.text('Email: ' + ((pdfText && pdfText.header_email) || 'errbahiabderrahim@gmail.com'), 17, 42);
-
-    doc.setFillColor(...lightGrayBg);
-    doc.rect(15, 44, 80, 6, 'F');
-    doc.setTextColor(0, 0, 0);
-    doc.setFontSize(7);
-    doc.text((pdfText && pdfText.header_address) || 'AV HASSAN II RESIDENCE NORA D1 APP N°4', 17, 48);
-
-    // Client Info - Right side with gray background
-    doc.setFillColor(...darkGrayColor);
-    doc.rect(115, 38, 80, 6, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(8);
-    doc.text(`SITUATION à : ${client.nom}`, 117, 42);
-
-    // Only show ICE if it exists and is not '0'
-    if (client.ice && client.ice !== '0') {
-        doc.setFillColor(...lightGrayBg);
-        doc.rect(115, 44, 80, 6, 'F');
-        doc.setTextColor(0, 0, 0);
-        doc.setFontSize(7);
-        doc.text(`ICE : ${client.ice}`, 117, 48);
-    }
+    return sorted.map((v) => names[v]).join(', ') + ` ${year}`;
 }
+
 // ==========================================
 // PART 2: Global Clients Annual Report (New Logic)
 // ==========================================
@@ -872,216 +683,34 @@ window.generateSituationAnnuelleClientsCapNord = async function (clientIds, year
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
 
-        // Load editable PDF text
-        const pdfText = await window.loadCompanyPdfText('CAPNORD');
-        if (window.loadCapNordCompanyInfo) await window.loadCapNordCompanyInfo(); // editable company info (bank, RIB...)
+        // Same CAP NORD design as the facture: header, table, totals and footer (pdf_helpers_capnord.js)
+        const kit = await window.createCapNordPdfKit(doc);
 
-        const darkGrayColor = [96, 125, 139]; // #607D8B - Mensuelle style
-        const lightGrayBg = [236, 239, 241];  // #ECEFF1
+        kit.header({
+            title: 'SITUATION GLOBALE',
+            left: [
+                { label: 'PÉRIODE : ', value: periodLabelCapNord(year, selectedMonths, `ANNÉE ${year}`) },
+                { label: 'DATE : ', value: new Date().toLocaleDateString('fr-FR') }
+            ],
+            client: clientsData.length === 1
+                ? { name: clientsData[0].clientName }
+                : { label: 'CLIENTS: ', name: `${clientsData.length} CLIENTS` }
+        });
 
-        const monthNamesUpper = ['', 'JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'];
-
-        // Build date range string
-        let dateRangeStr = `ANNÉE ${year}`;
-        if (selectedMonths.length > 0 && selectedMonths.length < 12) {
-            const sorted = [...selectedMonths].sort((a, b) => a - b);
-            let isContiguous = true;
-            for (let i = 0; i < sorted.length - 1; i++) {
-                if (sorted[i + 1] !== sorted[i] + 1) { isContiguous = false; break; }
-            }
-            if (isContiguous) {
-                if (sorted.length === 1) {
-                    dateRangeStr = `${monthNamesUpper[sorted[0]]} ${year}`;
-                } else {
-                    const startM = monthNamesUpper[sorted[0]];
-                    const endM = monthNamesUpper[sorted[sorted.length - 1]];
-                    const prefix = ['AVRIL', 'AOÛT', 'OCTOBRE'].includes(startM) ? "D'" : "DE ";
-                    dateRangeStr = `${prefix}${startM} À ${endM} ${year}`;
-                }
-            } else {
-                dateRangeStr = sorted.map(m => monthNamesUpper[m]).join(', ') + ` ${year}`;
-            }
-        }
-
-        const clientLabel = clientIds.length === 1 ? 'UN SEUL CLIENT' : `CAPNORD-CLIENTS (${clientIds.length})`;
-
-        // Header function - Mensuelle style design
-        function addGlobaleHeaderCapNord(doc) {
-            // Add company logo from DOM (same approach as pdf_helpers_capnord.js)
-            try {
-                const logoImg = document.querySelector('img[src*="capnord.png"]') ||
-                    document.querySelector('img[alt="CAP NORD CHANTIERS"]') ||
-                    document.querySelector('img[data-asset*="capnord"]');
-                if (logoImg && logoImg.src && logoImg.complete) {
-                    const canvas = document.createElement('canvas');
-                    canvas.width = logoImg.naturalWidth || 200;
-                    canvas.height = logoImg.naturalHeight || 200;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(logoImg, 0, 0);
-                    const imgData = canvas.toDataURL('image/png');
-                    doc.addImage(imgData, 'PNG', 15, 8, 20, 20);
-                }
-            } catch (error) {
-                console.log('Logo not available for Globale:', error.message);
-            }
-
-            // Company Name - shifted right for logo space
-            doc.setFontSize(18);
-            doc.setTextColor(...darkGrayColor);
-            doc.setFont(undefined, 'bold');
-            doc.text((pdfText && pdfText.company_name) || 'CAP NORD CHANTIERS', 38, 18);
-
-            doc.setFontSize(18);
-            doc.setFont(undefined, 'bold');
-            doc.text('SITUATION', 195, 18, { align: 'right' });
-            doc.setLineWidth(0.5);
-            doc.line(195 - doc.getTextWidth('SITUATION'), 19, 195, 19);
-
-            doc.setFontSize(13);
-            doc.setFont(undefined, 'bold');
-            doc.setTextColor(...darkGrayColor);
-            const splitTitle = doc.splitTextToSize(dateRangeStr, 90);
-            doc.text(splitTitle, 195, 28, { align: 'right' });
-
-            doc.setFontSize(8);
-            doc.setFont(undefined, 'normal');
-            doc.setTextColor(0, 0, 0);
-            doc.text(`Date : ${new Date().toLocaleDateString('fr-FR')}`, 195, 34, { align: 'right' });
-
-            doc.setFillColor(...darkGrayColor);
-            doc.rect(15, 38, 80, 6, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.setFontSize(8);
-            doc.text('Email: ' + ((pdfText && pdfText.header_email) || 'errbahiabderrahim@gmail.com'), 17, 42);
-
-            doc.setFillColor(...lightGrayBg);
-            doc.rect(15, 44, 80, 6, 'F');
-            doc.setTextColor(0, 0, 0);
-            doc.setFontSize(7);
-            doc.text((pdfText && pdfText.header_address) || 'AV HASSAN II RESIDENCE NORA D1 APP N°4', 17, 48);
-
-            doc.setFillColor(...darkGrayColor);
-            doc.rect(115, 38, 80, 6, 'F');
-            doc.setTextColor(255, 255, 255);
-            doc.setFontSize(8);
-            doc.text(`SITUATION GLOBALE : ${clientLabel}`, 117, 42);
-
-            doc.setFillColor(...lightGrayBg);
-            doc.rect(115, 44, 80, 6, 'F');
-            doc.setTextColor(0, 0, 0);
-            doc.setFontSize(7);
-            doc.text(`Période : ${dateRangeStr}`, 117, 48);
-        }
-
-        addGlobaleHeaderCapNord(doc);
-
-        // Table Header - CLIENT | NB DOCS | TOTAL H.T | TOTAL T.T.C
-        const startY = 60;
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(15, startY, 180, 7, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'bold');
-        doc.text('CLIENT', 18, startY + 5);
-        doc.text('NB DOCS', 110, startY + 5, { align: 'center' });
-        doc.text('TOTAL H.T', 155, startY + 5, { align: 'right' });
-        doc.text('TOTAL T.T.C', 192, startY + 5, { align: 'right' });
-
-        // Table Content - one row per client
-        doc.setFont(undefined, 'normal');
-        let currentY = startY + 10;
-
-        for (const [index, row] of clientsData.entries()) {
-            if (currentY > 220) {
-                doc.addPage();
-                addGlobaleHeaderCapNord(doc);
-
-                const newStartY = 60;
-                doc.setFillColor(...darkGrayColor);
-                doc.rect(15, newStartY, 180, 7, 'F');
-                doc.setTextColor(255, 255, 255);
-                doc.setFontSize(9);
-                doc.setFont(undefined, 'bold');
-                doc.text('CLIENT', 18, newStartY + 5);
-                doc.text('NB DOCS', 110, newStartY + 5, { align: 'center' });
-                doc.text('TOTAL H.T', 155, newStartY + 5, { align: 'right' });
-                doc.text('TOTAL T.T.C', 192, newStartY + 5, { align: 'right' });
-                currentY = newStartY + 10;
-            }
-
-            // Alternating row background
-            if (index % 2 === 0) {
-                doc.setFillColor(245, 245, 245);
-                doc.rect(15, currentY - 3, 180, 8, 'F');
-            }
-
-            doc.setFontSize(8);
-            doc.setFont(undefined, 'normal');
-            doc.setTextColor(0, 0, 0);
-            doc.text(row.clientName, 18, currentY + 3);
-            doc.text(row.nbDocs.toString(), 110, currentY + 3, { align: 'center' });
-            doc.setFontSize(7.5);
-            doc.text(formatAmountCapNord(row.totalHT), 155, currentY + 3, { align: 'right' });
-            doc.text(formatAmountCapNord(row.totalTTC), 192, currentY + 3, { align: 'right' });
-
-            currentY += 8;
-        }
-
-        // Totals section
-        const fixedBottomY = 235;
-        if (currentY > fixedBottomY - 10) {
-            doc.addPage();
-            addGlobaleHeaderCapNord(doc);
-        }
-
-        // Remarques - Left side
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(15, fixedBottomY, 85, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(8);
-        doc.setFont(undefined, 'bold');
-        doc.text('Remarques et instructions de paiement :', 17, fixedBottomY + 4);
-
-        doc.setFillColor(255, 255, 255);
-        doc.rect(15, fixedBottomY + 6, 85, 12, 'F');
-        doc.setDrawColor(200, 200, 200);
-        doc.setLineWidth(0.1);
-        doc.rect(15, fixedBottomY + 6, 85, 12);
-        doc.setTextColor(0, 0, 0);
-        doc.setFont(undefined, 'normal');
-        doc.setFontSize(8);
-        doc.text(((window._capnordInfoCache && window._capnordInfoCache.bank) || 'ATTIJARI WAFA BANK'), 17, fixedBottomY + 10);
-        doc.text('RIB : ' + ((window._capnordInfoCache && window._capnordInfoCache.rib) || '007 720 0005975000001019 19'), 17, fixedBottomY + 15);
-
-        // Totals - Right side
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(110, fixedBottomY, 85, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFontSize(9);
-        doc.setFont(undefined, 'bold');
-        doc.text('TOTAL HT', 113, fixedBottomY + 4);
-        doc.text(`${formatAmountCapNord(grandTotalHT)} DH`, 192, fixedBottomY + 4, { align: 'right' });
-
-        doc.setFillColor(255, 255, 255);
-        doc.rect(110, fixedBottomY + 6, 85, 6, 'F');
-        doc.setDrawColor(200, 200, 200);
-        doc.rect(110, fixedBottomY + 6, 85, 6);
-        doc.setTextColor(0, 0, 0);
-        doc.text('TOTAL TVA', 113, fixedBottomY + 10);
-        doc.text(`${formatAmountCapNord(grandTotalTVA)} DH`, 192, fixedBottomY + 10, { align: 'right' });
-
-        doc.setFillColor(...darkGrayColor);
-        doc.rect(110, fixedBottomY + 12, 85, 6, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.text('TOTAL TTC', 113, fixedBottomY + 16);
-        doc.text(`${formatAmountCapNord(grandTotalTTC)} DH`, 192, fixedBottomY + 16, { align: 'right' });
-
-        // Add footer to all pages
-        const totalPagesGlobal = doc.internal.getNumberOfPages();
-        for (let i = 1; i <= totalPagesGlobal; i++) {
-            doc.setPage(i);
-            addFooterToPDFCapNord(doc, i, totalPagesGlobal, pdfText);
-        }
+        kit.table([
+            { label: 'CLIENT', width: 76, align: 'left', wrap: true },
+            { label: 'NB DOCS', width: 22, align: 'center' },
+            { label: 'TOTAL H.T', width: 35.25, align: 'right' },
+            { label: 'TOTAL T.T.C', width: 35.25, align: 'right' }
+        ], clientsData.map((row) => ({
+            cells: [row.clientName, String(row.nbDocs), kit.format(row.totalHT), kit.format(row.totalTTC)]
+        })));
+        kit.totals([
+            { label: 'TOTAL HT', value: grandTotalHT, dark: true },
+            { label: 'TOTAL TVA', value: grandTotalTVA, dark: false },
+            { label: 'TOTAL TTC', value: grandTotalTTC, dark: true }
+        ]);
+        kit.footers();
 
         const filename = `Situation_Globale_${year}_CAPNORD.pdf`;
         doc.save(filename);
