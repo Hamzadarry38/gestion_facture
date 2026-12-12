@@ -6,7 +6,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { dumpDatabase, restoreDatabase } = require('./db-dump');
-const { listFiles, createEncryptedZip, splitFile, joinParts, extractEncryptedZip } = require('./archive');
+const { listFiles, createEncryptedZip, splitFile, joinParts, extractEncryptedZip, hashFile } = require('./archive');
 const { createTelegramClient } = require('./telegram');
 
 const MB = 1000 * 1000;
@@ -46,6 +46,10 @@ function readConfig(env = process.env) {
         // 19 MB: Telegram accepts 50 MB uploads but bots can only download 20 MB (needed by "Importer depuis Telegram")
         partBytes: intEnv(env.BACKUP_PART_MB, 19, 1, 49) * MB,
         manualIntervalMs: intEnv(env.BACKUP_MANUAL_INTERVAL_MIN, 10, 0, 1440) * 60 * 1000,
+        // Incremental backups: only new / changed files are sent. A complete one is made every N days (0 = never again)
+        fullEveryDays: intEnv(env.BACKUP_FULL_EVERY_DAYS, 90, 0, 3650),
+        // Every N days, check that every Telegram file the latest backup needs can still be downloaded (0 = never)
+        checkEveryDays: intEnv(env.BACKUP_CHECK_EVERY_DAYS, 7, 0, 365),
         enabled: String(env.BACKUP_ENABLED || 'true').toLowerCase() !== 'false'
     };
 }
@@ -76,15 +80,25 @@ function nextRunAfter(from, hour, minute) {
     return next;
 }
 
-const README = `GESTION DES FACTURES - SAUVEGARDE COMPLETE
-==========================================
+const README = `GESTION DES FACTURES - SAUVEGARDE
+=================================
 
 Contenu
-  database/         toute la base PostgreSQL (structure + donnees de toutes les societes)
+  database/         toute la base PostgreSQL (structure + donnees de toutes les societes), toujours complete
   files/uploads/    les PDF de toutes les societes (SKM, SAAISS, BENALI, ...) par annee
   files/attachments/ les pieces jointes des factures
   files/pc-data/    les bases locales des PC (notes, prefixes, ...)
-  backup-info.json  date, nombre de lignes et de fichiers
+  catalog.json      la liste de TOUS les fichiers et la sauvegarde qui contient chacun
+  backup-info.json  date, type (complete / incrementale), nombre de lignes et de fichiers
+
+Sauvegarde complete ou incrementale
+  Une sauvegarde "complete" contient tous les fichiers.
+  Une sauvegarde "incrementale" contient la base complete + seulement les fichiers NOUVEAUX ou MODIFIES
+  depuis la sauvegarde precedente. Les autres fichiers sont dans les sauvegardes precedentes (voir catalog.json).
+  Le plus simple pour tout restaurer: dans le programme, Sauvegarde / Import > Importer > Depuis Telegram
+  (le serveur telecharge lui-meme toutes les sauvegardes necessaires et verifie chaque fichier).
+  A la main: extrayez la derniere sauvegarde complete, puis chaque sauvegarde suivante dans l'ordre
+  (de la plus ancienne a la plus recente) dans le meme dossier, en remplacant les fichiers.
 
 Ouvrir
   Si l'archive est en plusieurs parties (.zip.001, .zip.002, ...), telechargez-les TOUTES
@@ -97,7 +111,22 @@ Restaurer (sur le serveur, dans le dossier backend-api)
   Ensuite seulement, remplacez l'ancienne base / les dossiers si tout est correct.
 
 استرجاع النسخة: نزّل كل الأجزاء في نفس المجلد وافتح الجزء .001 ببرنامج 7-Zip بكلمة السر.
+النسخة "التزايدية" فيها قاعدة البيانات كاملة + الملفات الجديدة فقط. الأسهل: الاستيراد من تيليجرام داخل البرنامج.
 `;
+
+/** Public archive list of an index: { id: { createdAt, size, parts } } (old lists only had backups[].parts). */
+function archivesOf(index) {
+    const map = { ...((index && index.archives) || {}) };
+    for (const b of (index && index.backups) || []) {
+        if (b.parts && !map[b.id]) map[b.id] = { createdAt: b.createdAt, size: b.size, parts: b.parts };
+    }
+    return map;
+}
+
+/** Backups (ids) whose archives a backup needs: itself + every older one holding some of its files. */
+function needsOf(backup) {
+    return Array.isArray(backup.needs) && backup.needs.length ? backup.needs : [backup.id];
+}
 
 function createBackupService({ pool, rootDir, backupsDir, env = process.env, telegramFactory = createTelegramClient, log = console.log }) {
     const dirs = {
@@ -198,11 +227,20 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
         const chatId = config().chatId;
         let previous = readLocalIndex(chatId);
         if (!previous) previous = await readPinnedIndex(telegram).catch(() => null);
+        const backups = [entry, ...((previous && previous.backups) || []).filter((b) => b.id !== entry.id)].slice(0, INDEX_KEEP);
+        // Every archive a listed backup needs stays in the list, even when that older backup itself is no longer listed
+        const known = archivesOf(previous);
+        known[entry.id] = { createdAt: entry.createdAt, size: entry.size, parts: entry.parts };
+        const archives = {};
+        for (const b of backups) {
+            for (const id of needsOf(b)) if (known[id]) archives[id] = known[id];
+        }
         const index = {
             app: 'gestion-factures',
-            version: 1,
+            version: 2,
             updatedAt: new Date().toISOString(),
-            backups: [entry, ...((previous && previous.backups) || []).filter((b) => b.id !== entry.id)].slice(0, INDEX_KEEP)
+            backups,
+            archives
         };
         const message = await telegram.sendBuffer(Buffer.from(JSON.stringify(index, null, 1)), INDEX_FILE_NAME, INDEX_CAPTION);
         await telegram.pinChatMessage(message.message_id);
@@ -243,24 +281,86 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
     /** What the app shows in "Importer depuis Telegram" (never the file ids). */
     async function listTelegramBackups() {
         const { source, index } = await loadIndex();
+        const archives = archivesOf(index);
         return {
             source,
-            backups: index.backups.map((b) => ({
-                id: b.id,
-                createdAt: b.createdAt,
-                trigger: b.trigger,
-                rows: b.rows,
-                invoices: b.invoices,
-                files: b.files,
-                pdf: b.pdf,
-                size: b.size,
-                parts: b.parts.length,
-                downloadable: b.parts.every((p) => p.fileId && p.size <= TELEGRAM_DOWNLOAD_MAX)
-            }))
+            backups: index.backups.map((b) => {
+                // size / parts = everything the server downloads to restore it (this backup + the older ones it needs)
+                const needed = needsOf(b).map((id) => archives[id]);
+                return {
+                    id: b.id,
+                    createdAt: b.createdAt,
+                    trigger: b.trigger,
+                    kind: b.kind || 'full',
+                    rows: b.rows,
+                    invoices: b.invoices,
+                    files: b.files,
+                    newFiles: b.newFiles !== undefined ? b.newFiles : b.files,
+                    pdf: b.pdf,
+                    size: needed.reduce((sum, a) => sum + ((a && a.size) || 0), 0),
+                    parts: needed.reduce((sum, a) => sum + ((a && a.parts.length) || 0), 0),
+                    downloadable: needed.every((a) => a && a.parts.every((p) => p.fileId && p.size <= TELEGRAM_DOWNLOAD_MAX))
+                };
+            })
         };
     }
 
-    async function execute(trigger) {
+    // ---------------------------------------------------------------------------------------------
+    // INCREMENTAL BACKUPS. backups/catalog.json remembers every file already on Telegram: its size,
+    // date, SHA-256 and the backup ("in") whose archive holds it. A new backup always holds the whole
+    // database, but only the files whose SHA-256 is new. Its own catalog.json (inside the encrypted
+    // archive) lists ALL the files and where each one is, so a restore knows which older archives to fetch.
+    // The local catalog belongs to one bot + chat: if either changes, the next backup is complete.
+    // ---------------------------------------------------------------------------------------------
+    const catalogFile = path.join(dirs.backups, 'catalog.json');
+
+    function botIdOf(token) {
+        return String(token || '').split(':')[0];
+    }
+
+    function readCatalogRaw() {
+        try {
+            const data = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
+            return data && data.files && typeof data.files === 'object' ? data : null;
+        } catch (err) {
+            return null;
+        }
+    }
+
+    /** The catalog, only if it was written for this bot and this chat. */
+    function readCatalog(cfg) {
+        const data = readCatalogRaw();
+        if (!data || !cfg.botToken || !cfg.chatId) return null;
+        return String(data.chatId) === String(cfg.chatId) && String(data.botId) === botIdOf(cfg.botToken) ? data : null;
+    }
+
+    function writeCatalog(cfg, data) {
+        fs.mkdirSync(dirs.backups, { recursive: true });
+        const tmp = `${catalogFile}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify({ ...data, chatId: cfg.chatId, botId: botIdOf(cfg.botToken) }));
+        fs.renameSync(tmp, catalogFile);
+    }
+
+    /** { name: { file, size, mtimeMs, sha256 } }; the SHA-256 is reused when size and date did not change. */
+    async function fingerprints(fileEntries, cache) {
+        const out = {};
+        const skipped = [];
+        for (const entry of fileEntries) {
+            try {
+                const stat = fs.statSync(entry.file);
+                const old = cache && cache.files[entry.name];
+                const sha256 = old && old.sha256 && old.size === stat.size && old.mtimeMs === stat.mtimeMs
+                    ? old.sha256
+                    : await hashFile(entry.file);
+                out[entry.name] = { file: entry.file, size: stat.size, mtimeMs: stat.mtimeMs, sha256 };
+            } catch (err) {
+                skipped.push({ name: entry.name, error: err.code || err.message });
+            }
+        }
+        return { files: out, skipped };
+    }
+
+    async function execute(trigger, { full = false } = {}) {
         const cfg = config();
         const startedAt = new Date();
         // Two backups in the same second (e.g. a backup then an import's safety backup) must not share a folder
@@ -268,10 +368,11 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
         for (let n = 2; fs.existsSync(path.join(dirs.archives, stamp)) || fs.existsSync(path.join(dirs.work, stamp)); n++) {
             stamp = `${stampOf(startedAt)}-${n}`;
         }
+        const backupId = `${stamp}_${crypto.randomBytes(3).toString('hex')}`; // unique even across servers
         const workDir = path.join(dirs.work, stamp);
         const outDir = path.join(dirs.archives, stamp);
         const setStep = (step) => {
-            running.step = step;
+            if (running) running.step = step;
             log(`[BACKUP] ${step}`);
         };
         try {
@@ -279,59 +380,100 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
             const dbDir = path.join(workDir, 'database');
             const manifest = await dumpDatabase(pool, dbDir);
 
-            setStep('Création de l\'archive chiffrée');
-            const fileEntries = [
+            setStep('Comparaison des fichiers avec la sauvegarde précédente');
+            const telegramOn = !!(cfg.botToken && cfg.chatId);
+            const previous = telegramOn ? readCatalog(cfg) : null;
+            const fullDue = !previous || !previous.lastFullAt
+                || (cfg.fullEveryDays > 0 && startedAt.getTime() - Date.parse(previous.lastFullAt) >= cfg.fullEveryDays * 86400000);
+            // Without Telegram the archives only stay on this server (3 kept): each one must then be complete
+            const incremental = telegramOn && !full && !fullDue;
+            const kind = incremental ? 'incremental' : 'full';
+            const prints = await fingerprints([
                 ...listFiles(dirs.uploads, 'files/uploads'),
                 ...listFiles(dirs.attachments, 'files/attachments'),
                 ...listFiles(dirs.pcData, 'files/pc-data')
-            ];
-            const pdfCount = fileEntries.filter((e) => e.name.toLowerCase().endsWith('.pdf')).length;
+            ], readCatalogRaw());
+            const catalogFiles = {};
+            const included = [];
+            for (const [name, f] of Object.entries(prints.files)) {
+                const old = incremental && previous.files[name];
+                if (old && old.in && old.sha256 === f.sha256) {
+                    catalogFiles[name] = { size: f.size, sha256: f.sha256, in: old.in };
+                } else {
+                    catalogFiles[name] = { size: f.size, sha256: f.sha256, in: backupId };
+                    included.push({ name, file: f.file });
+                }
+            }
+
+            setStep(incremental
+                ? `Création de l'archive chiffrée (${included.length} fichier(s) nouveau(x) ou modifié(s))`
+                : 'Création de l\'archive chiffrée (complète)');
+            const allNames = Object.keys(catalogFiles);
+            const pdfCount = allNames.filter((n) => n.toLowerCase().endsWith('.pdf')).length;
             const invoicesTable = manifest.tables.find((t) => t.name === 'invoices');
             const info = {
                 createdAt: startedAt.toISOString(),
+                backupId,
+                kind,
                 trigger,
                 host: os.hostname(),
                 database: { name: manifest.database, serverVersion: manifest.serverVersion, tables: manifest.tables.length, rows: manifest.totalRows },
                 tables: Object.fromEntries(manifest.tables.map((t) => [t.name, t.rows])),
-                files: { total: fileEntries.length, pdf: pdfCount }
+                files: { total: allNames.length, pdf: pdfCount, inThisArchive: included.length }
             };
             const entries = [
                 { name: 'LISEZ-MOI.txt', text: README },
                 { name: 'backup-info.json', text: JSON.stringify(info, null, 2) },
                 ...listFiles(dbDir, 'database'),
-                ...fileEntries
+                ...included,
+                // Written last: a file that could not be read while zipping is removed from the catalog
+                {
+                    name: 'catalog.json',
+                    text: (skipped) => {
+                        for (const s of skipped) delete catalogFiles[s.name];
+                        return JSON.stringify({ app: 'gestion-factures', version: 1, backupId, kind, createdAt: startedAt.toISOString(), files: catalogFiles });
+                    }
+                }
             ];
             fs.mkdirSync(outDir, { recursive: true });
             const zipPath = path.join(outDir, `facture_backup_${stamp}.zip`);
             const zipped = await createEncryptedZip(entries, zipPath, cfg.password);
             const parts = await splitFile(zipPath, cfg.partBytes);
             fs.rmSync(workDir, { recursive: true, force: true });
+            const skippedCount = prints.skipped.length + zipped.skipped.length;
+            const needs = [...new Set([backupId, ...Object.values(catalogFiles).map((f) => f.in)])];
 
             const result = {
                 ok: true,
                 trigger,
+                kind,
+                backupId,
                 startedAt: startedAt.toISOString(),
                 tables: manifest.tables.length,
                 rows: manifest.totalRows,
                 invoices: invoicesTable ? invoicesTable.rows : null,
-                files: fileEntries.length - zipped.skipped.length,
+                files: Object.keys(catalogFiles).length,
+                newFiles: included.length - zipped.skipped.length,
                 pdf: pdfCount,
-                skipped: zipped.skipped.length,
+                skipped: skippedCount,
                 size: zipped.size,
                 parts: parts.length,
                 sentToTelegram: false
             };
 
-            if (cfg.botToken && cfg.chatId) {
+            if (telegramOn) {
                 setStep('Envoi vers Telegram');
                 const telegram = telegramFactory({ token: cfg.botToken, chatId: cfg.chatId });
                 const summary = [
                     `💾 Sauvegarde Gestion Factures (${TRIGGER_LABELS[trigger] || trigger})`,
                     `📅 ${humanDate(startedAt)}`,
+                    incremental
+                        ? `🧩 Incrémentale: base complète + ${result.newFiles} fichier(s) nouveau(x)/modifié(s) (les autres sont dans les sauvegardes précédentes)`
+                        : '🗂 Complète: base + tous les fichiers',
                     `🗄 ${result.tables} tables · ${result.rows} lignes${result.invoices !== null ? ` · ${result.invoices} factures` : ''}`,
-                    `📄 ${result.files} fichiers (dont ${result.pdf} PDF)${result.skipped ? ` · ⚠️ ${result.skipped} illisibles` : ''}`,
+                    `📄 ${result.files} fichiers au total (dont ${result.pdf} PDF)${result.skipped ? ` · ⚠️ ${result.skipped} illisibles` : ''}`,
                     `📦 ${humanSize(result.size)} chiffré${parts.length > 1 ? ` · ${parts.length} parties` : ''}`,
-                    parts.length > 1 ? '🔓 Téléchargez toutes les parties puis ouvrez .001 avec 7-Zip' : '🔓 Ouvrir avec 7-Zip / WinRAR'
+                    '🔁 Restaurer: programme > Sauvegarde / Import > Importer > Depuis Telegram'
                 ].join('\n');
                 const sent = [];
                 for (let i = 0; i < parts.length; i++) {
@@ -351,19 +493,35 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
                 try {
                     setStep('Mise à jour de la liste des sauvegardes sur Telegram');
                     await publishIndex(telegram, {
-                        id: `${stamp}_${crypto.randomBytes(3).toString('hex')}`, // unique even across servers
+                        id: backupId,
                         createdAt: startedAt.toISOString(),
                         trigger,
+                        kind,
                         tables: result.tables,
                         rows: result.rows,
                         invoices: result.invoices,
                         files: result.files,
+                        newFiles: result.newFiles,
                         pdf: result.pdf,
                         size: result.size,
-                        parts: sent.map((p) => ({ name: p.name, size: p.size, fileId: p.fileId }))
+                        parts: sent.map((p) => ({ name: p.name, size: p.size, fileId: p.fileId })),
+                        needs
+                    });
+                    // Only now (archive on Telegram AND in the list) can the next backups rely on these files
+                    const files = {};
+                    for (const [name, f] of Object.entries(catalogFiles)) {
+                        files[name] = { size: f.size, mtimeMs: prints.files[name].mtimeMs, sha256: f.sha256, in: f.in };
+                    }
+                    writeCatalog(cfg, {
+                        updatedAt: startedAt.toISOString(),
+                        lastBackupId: backupId,
+                        lastFullAt: kind === 'full' ? startedAt.toISOString() : previous.lastFullAt,
+                        lastCheckAt: previous ? previous.lastCheckAt || null : null,
+                        files
                     });
                 } catch (err) {
-                    // the backup itself is on Telegram: only "Importer depuis Telegram" will not list it
+                    // the backup itself is on Telegram: only "Importer depuis Telegram" will not list it,
+                    // and the next backup sends these files again
                     log(`[BACKUP] ⚠️ Liste des sauvegardes non mise à jour sur Telegram: ${err.message}`);
                 }
             }
@@ -376,18 +534,74 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
         }
     }
 
+    /**
+     * Checks (without downloading) that every Telegram file the newest backup needs can still be downloaded.
+     * Warns in the Telegram chat if some are missing.
+     */
+    async function checkTelegramArchives(cfg) {
+        const index = readLocalIndex(cfg.chatId);
+        if (!index || !index.backups.length) return null;
+        const archives = archivesOf(index);
+        const telegram = telegramFactory({ token: cfg.botToken, chatId: cfg.chatId });
+        let checked = 0;
+        const missing = [];
+        for (const id of needsOf(index.backups[0])) {
+            const archive = archives[id];
+            if (!archive) {
+                missing.push(id);
+                continue;
+            }
+            for (const part of archive.parts) {
+                checked += 1;
+                try {
+                    await telegram.fileInfo(part.fileId);
+                } catch (err) {
+                    missing.push(`${id} / ${part.name}`);
+                }
+            }
+        }
+        if (missing.length) {
+            log(`[BACKUP] ⚠️ Vérification: ${missing.length} fichier(s) introuvable(s) sur Telegram`);
+            await telegram.sendMessage([
+                `⚠️ Vérification des sauvegardes: ${missing.length} partie(s) introuvable(s) sur Telegram.`,
+                'La prochaine sauvegarde sera COMPLÈTE pour tout renvoyer.',
+                `⚠️ فحص النسخ: ${missing.length} جزء غير موجود في تيليجرام. النسخة القادمة ستكون كاملة لإعادة إرسال كل شيء.`,
+                '',
+                missing.slice(0, 10).join('\n')
+            ].join('\n')).catch(() => {});
+        } else {
+            log(`[BACKUP] Vérification: les ${checked} partie(s) nécessaires sont toujours sur Telegram`);
+        }
+        return { checkedAt: new Date().toISOString(), checked, missing: missing.length };
+    }
+
     /** Runs one backup now. Rejects if another one is running. */
-    async function runBackup(trigger = 'auto') {
+    async function runBackup(trigger = 'auto', { full = false } = {}) {
         const cfg = config();
         if (running) throw Object.assign(new Error('Une sauvegarde est déjà en cours'), { code: 'BUSY' });
         if (cfg.password.length < 8) throw Object.assign(new Error('BACKUP_PASSWORD manquant (8 caractères minimum)'), { code: 'NOT_CONFIGURED' });
         running = { trigger, startedAt: new Date().toISOString(), step: 'Démarrage' };
-        log(`[BACKUP] Début (${trigger})`);
+        log(`[BACKUP] Début (${trigger}${full ? ', complète demandée' : ''})`);
         const saved = readStatusFile();
         try {
-            const result = await execute(trigger);
+            const result = await execute(trigger, { full });
+            // Weekly: are all the Telegram files the newest backup needs still there?
+            const catalog = result.sentToTelegram && cfg.checkEveryDays > 0 ? readCatalog(cfg) : null;
+            if (catalog && catalog.lastBackupId === result.backupId
+                && (!catalog.lastCheckAt || Date.now() - Date.parse(catalog.lastCheckAt) >= cfg.checkEveryDays * 86400000)) {
+                running.step = 'Vérification des sauvegardes sur Telegram';
+                try {
+                    result.check = await checkTelegramArchives(cfg);
+                    if (result.check) {
+                        // Something is missing: the next backup is complete, so everything is on Telegram again
+                        writeCatalog(cfg, { ...catalog, lastCheckAt: result.check.checkedAt, lastFullAt: result.check.missing ? null : catalog.lastFullAt });
+                    }
+                } catch (err) {
+                    log(`[BACKUP] ⚠️ Vérification impossible: ${err.message}`);
+                }
+            }
             writeStatusFile({ ...saved, lastRun: result, lastSuccessAt: result.startedAt });
-            log(`[BACKUP] ✅ Terminé: ${result.rows} lignes, ${result.files} fichiers, ${humanSize(result.size)}, ${result.parts} partie(s)`);
+            log(`[BACKUP] ✅ Terminé (${result.kind === 'incremental' ? 'incrémentale' : 'complète'}): ${result.rows} lignes, ${result.files} fichiers dont ${result.newFiles} envoyé(s), ${humanSize(result.size)}, ${result.parts} partie(s)`);
             return result;
         } catch (err) {
             const failure = { ok: false, trigger, startedAt: running.startedAt, step: running.step, error: err.message };
@@ -580,7 +794,14 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
                     ? bi('Cette sauvegarde n\'est plus dans la liste Telegram', 'هذه النسخة لم تعد موجودة في قائمة تيليجرام')
                     : bi('Aucune sauvegarde trouvée sur Telegram', 'لا توجد أي نسخة احتياطية في تيليجرام'));
             }
-            const tooBig = entry.parts.find((p) => !p.fileId || p.size > TELEGRAM_DOWNLOAD_MAX);
+            const archives = archivesOf(index);
+            const lost = needsOf(entry).find((aid) => !archives[aid]);
+            if (lost) {
+                throw httpError(400, bi(
+                    `Cette sauvegarde a besoin d'une sauvegarde précédente (${lost}) qui n'est plus dans la liste Telegram. Choisissez une sauvegarde plus récente.`,
+                    `هذه النسخة تحتاج نسخة سابقة (${lost}) لم تعد في قائمة تيليجرام. اختر نسخة أحدث.`));
+            }
+            const tooBig = needsOf(entry).flatMap((aid) => archives[aid].parts).find((p) => !p.fileId || p.size > TELEGRAM_DOWNLOAD_MAX);
             if (tooBig) {
                 throw httpError(400, bi(
                     `La partie ${tooBig.name} dépasse 20 Mo: Telegram ne permet pas au bot de la télécharger. Téléchargez les parties vous-même puis utilisez « Depuis un fichier ».`,
@@ -626,6 +847,80 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
         return files.length;
     }
 
+    /**
+     * Incremental backup: fetches from Telegram the files the chosen archive does not hold itself
+     * (catalog.json says which older backup holds each one), extracting only those files.
+     * Returns the list of older backups used.
+     */
+    async function fetchMissingFiles(catalog, extracted, workDir, setStep) {
+        const byArchive = new Map();
+        for (const [name, f] of Object.entries(catalog.files)) {
+            if (f.in === catalog.backupId) continue;
+            if (!byArchive.has(f.in)) byArchive.set(f.in, new Set());
+            byArchive.get(f.in).add(name);
+        }
+        if (!byArchive.size) return [];
+        const cfg = config();
+        if (!cfg.botToken || !cfg.chatId) {
+            throw new Error(bi(
+                'Sauvegarde incrémentale: les autres fichiers sont sur Telegram, mais Telegram n\'est pas configuré sur ce serveur',
+                'نسخة تزايدية: باقي الملفات في تيليجرام، لكن تيليجرام غير مُعدّ في هذا السيرفر'));
+        }
+        indexCache = null;
+        const { index } = await loadIndex();
+        const archives = archivesOf(index);
+        const ids = [...byArchive.keys()].sort();
+        const lost = ids.filter((aid) => !archives[aid]);
+        if (lost.length) {
+            throw new Error(bi(
+                `Sauvegarde(s) précédente(s) introuvable(s) dans la liste Telegram: ${lost.join(', ')}`,
+                `نسخ سابقة غير موجودة في قائمة تيليجرام: ${lost.join(', ')}`));
+        }
+        const telegram = telegramFactory({ token: cfg.botToken, chatId: cfg.chatId });
+        for (let a = 0; a < ids.length; a++) {
+            const archive = archives[ids[a]];
+            const dir = path.join(workDir, `previous_${a}`);
+            fs.mkdirSync(dir, { recursive: true });
+            const chunkPaths = [];
+            for (let i = 0; i < archive.parts.length; i++) {
+                setStep(`Téléchargement des sauvegardes précédentes (${a + 1}/${ids.length}, partie ${i + 1}/${archive.parts.length})`);
+                const chunk = path.join(dir, `chunk_${String(i).padStart(5, '0')}`);
+                fs.writeFileSync(chunk, await telegram.downloadById(archive.parts[i].fileId));
+                chunkPaths.push(chunk);
+            }
+            setStep(`Extraction des fichiers de la sauvegarde précédente ${a + 1}/${ids.length}`);
+            const zipPath = joinParts(chunkPaths, path.join(dir, 'archive.zip'));
+            for (const c of chunkPaths) fs.rmSync(c, { force: true });
+            const wanted = byArchive.get(ids[a]);
+            try {
+                await extractEncryptedZip(zipPath, cfg.password, extracted, { filter: (name) => wanted.has(name) });
+            } catch (err) {
+                throw new Error(bi(`sauvegarde précédente ${ids[a]} illisible: ${err.message}`, `النسخة السابقة ${ids[a]} تالفة`));
+            }
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+        return ids;
+    }
+
+    /** Every file of the catalog must be there with the right SHA-256 before anything is replaced. */
+    async function verifyFiles(catalog, extracted) {
+        const bad = [];
+        for (const [name, f] of Object.entries(catalog.files)) {
+            const file = path.join(extracted, name);
+            if (!fs.existsSync(file)) {
+                bad.push(`${name} (manquant)`);
+            } else if ((await hashFile(file)) !== f.sha256) {
+                bad.push(`${name} (différent)`);
+            }
+        }
+        if (bad.length) {
+            throw new Error(bi(
+                `${bad.length} fichier(s) manquant(s) ou abîmé(s) dans les sauvegardes, rien n'a été modifié: ${bad.slice(0, 5).join(', ')}`,
+                `${bad.length} ملف ناقص أو تالف في النسخ، ولم يتم تغيير أي شيء`));
+        }
+        return Object.keys(catalog.files).length;
+    }
+
     async function runImport(id, session, prepare = null) {
         const cfg = config();
         const startedAt = new Date();
@@ -638,10 +933,6 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
         try {
             // Download first (Telegram import): if it fails, nothing at all happens, not even the safety backup
             if (prepare) await prepare(setStep);
-
-            setStep('Sauvegarde de sécurité des données actuelles');
-            const safety = await execute('before-import');
-            writeStatusFile({ ...saved(), lastRun: safety, lastSuccessAt: safety.startedAt });
 
             setStep('Assemblage de l\'archive reçue');
             const chunks = fs.readdirSync(session.dir).filter((f) => f.startsWith('chunk_')).sort();
@@ -671,6 +962,25 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
                 // optional
             }
 
+            // Incremental backup: get the other files from the older backups, then check every file.
+            // Still nothing changed on this server if any of this fails.
+            let catalog = null;
+            try {
+                catalog = JSON.parse(fs.readFileSync(path.join(extracted, 'catalog.json'), 'utf8'));
+            } catch (err) {
+                catalog = null; // backup made before incremental backups existed: it holds every file itself
+            }
+            let previousUsed = [];
+            if (catalog && catalog.files) {
+                previousUsed = await fetchMissingFiles(catalog, extracted, workDir, setStep);
+                setStep('Vérification de chaque fichier (empreinte SHA-256)');
+                await verifyFiles(catalog, extracted);
+            }
+
+            setStep('Sauvegarde de sécurité des données actuelles');
+            const safety = await execute('before-import');
+            writeStatusFile({ ...saved(), lastRun: safety, lastSuccessAt: safety.startedAt });
+
             setStep('Restauration de la base de données');
             const db = await restoreDatabase(pool, path.join(extracted, 'database'), { replace: true });
 
@@ -679,12 +989,42 @@ function createBackupService({ pool, rootDir, backupsDir, env = process.env, tel
                 + copyTree(path.join(extracted, 'files', 'attachments'), dirs.attachments)
                 + copyTree(path.join(extracted, 'files', 'pc-data'), dirs.pcData);
 
-            const result = { ok: true, startedAt: startedAt.toISOString(), backupDate, tables: db.tables, rows: db.rows, files, safetyBackup: safety.startedAt };
+            // The next backup can go on from the restored one (only if all its archives are in this chat's list)
+            if (catalog && catalog.files && cfg.botToken && cfg.chatId) {
+                try {
+                    indexCache = null;
+                    const archives = archivesOf((await loadIndex()).index);
+                    const ids = new Set(Object.values(catalog.files).map((f) => f.in));
+                    if ([...ids].every((aid) => archives[aid]) && archives[catalog.backupId]) {
+                        const current = readCatalog(cfg);
+                        const restoredFiles = {};
+                        for (const [name, f] of Object.entries(catalog.files)) {
+                            restoredFiles[name] = { size: f.size, mtimeMs: null, sha256: f.sha256, in: f.in };
+                        }
+                        // files already on this server that the backup does not have stay known (from the safety backup)
+                        const merged = { ...((current && current.files) || {}), ...restoredFiles };
+                        writeCatalog(cfg, {
+                            updatedAt: new Date().toISOString(),
+                            lastBackupId: current ? current.lastBackupId : catalog.backupId,
+                            lastFullAt: current ? current.lastFullAt : null,
+                            lastCheckAt: current ? current.lastCheckAt : null,
+                            files: merged
+                        });
+                    }
+                } catch (err) {
+                    log(`[IMPORT] Liste Telegram non lue (la prochaine sauvegarde renverra plus de fichiers): ${err.message}`);
+                }
+            }
+
+            const result = {
+                ok: true, startedAt: startedAt.toISOString(), backupDate, tables: db.tables, rows: db.rows, files,
+                kind: catalog ? catalog.kind : 'full', previousBackupsUsed: previousUsed.length, safetyBackup: safety.startedAt
+            };
             writeStatusFile({ ...saved(), lastImport: result });
-            log(`[IMPORT] ✅ Terminé: ${db.rows} lignes, ${files} fichiers (sauvegarde du ${backupDate || '?'})`);
+            log(`[IMPORT] ✅ Terminé: ${db.rows} lignes, ${files} fichiers (sauvegarde du ${backupDate || '?'}${previousUsed.length ? ` + ${previousUsed.length} sauvegarde(s) précédente(s)` : ''})`);
             if (cfg.botToken && cfg.chatId) {
                 await telegramFactory({ token: cfg.botToken, chatId: cfg.chatId })
-                    .sendMessage(`📥 Import terminé (${humanDate(new Date())})\nSauvegarde restaurée: ${backupDate ? humanDate(new Date(backupDate)) : '?'}\n${db.tables} tables · ${db.rows} lignes · ${files} fichiers\nLes données d'avant l'import sont dans la sauvegarde de sécurité envoyée juste avant.`)
+                    .sendMessage(`📥 Import terminé (${humanDate(new Date())})\nSauvegarde restaurée: ${backupDate ? humanDate(new Date(backupDate)) : '?'}${previousUsed.length ? ` (+ ${previousUsed.length} sauvegarde(s) précédente(s) pour les fichiers)` : ''}\n${db.tables} tables · ${db.rows} lignes · ${files} fichiers vérifiés\nLes données d'avant l'import sont dans la sauvegarde de sécurité envoyée juste avant.`)
                     .catch((err) => log(`[IMPORT] Telegram: ${err.message}`));
             }
             return result;

@@ -1,5 +1,6 @@
 // Encrypted ZIP (AES-256, opens with 7-Zip / WinRAR) + split into parts that fit Telegram's 50 MB limit.
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { Readable, Writable } = require('stream');
 const zipjs = require('@zip.js/zip.js');
@@ -42,7 +43,9 @@ async function createEncryptedZip(entries, zipPath, password) {
     let bytes = 0;
     for (const entry of entries) {
         if (entry.text !== undefined) {
-            await zipWriter.add(entry.name, new zipjs.TextReader(entry.text), { level: 6 });
+            // text may be a function: it is called at this point with the files skipped so far
+            const text = typeof entry.text === 'function' ? entry.text(skipped) : entry.text;
+            await zipWriter.add(entry.name, new zipjs.TextReader(text), { level: 6 });
             continue;
         }
         let stat;
@@ -114,8 +117,22 @@ function joinParts(parts, outPath) {
     return outPath;
 }
 
-/** Extracts an encrypted zip into `outDir`. Throws on a wrong password or a damaged archive. */
-async function extractEncryptedZip(zipPath, password, outDir) {
+/** SHA-256 (hex) of a file, read as a stream (works for big files). */
+function hashFile(file) {
+    return new Promise((resolve, reject) => {
+        const hash = crypto.createHash('sha256');
+        fs.createReadStream(file)
+            .on('error', reject)
+            .on('data', (chunk) => hash.update(chunk))
+            .on('end', () => resolve(hash.digest('hex')));
+    });
+}
+
+/**
+ * Extracts an encrypted zip into `outDir`. Throws on a wrong password or a damaged archive.
+ * `filter(name)` (optional): only the entries for which it returns true are extracted.
+ */
+async function extractEncryptedZip(zipPath, password, outDir, { filter = null } = {}) {
     const blob = fs.openAsBlob ? await fs.openAsBlob(zipPath) : new Blob([fs.readFileSync(zipPath)]);
     const reader = new zipjs.ZipReader(new zipjs.BlobReader(blob), { password, useWebWorkers: false });
     const root = path.resolve(outDir);
@@ -127,9 +144,10 @@ async function extractEncryptedZip(zipPath, password, outDir) {
                 throw new Error(`unsafe path in archive: ${entry.filename}`);
             }
             if (entry.directory) {
-                fs.mkdirSync(target, { recursive: true });
+                if (!filter) fs.mkdirSync(target, { recursive: true });
                 continue;
             }
+            if (filter && !filter(entry.filename)) continue;
             fs.mkdirSync(path.dirname(target), { recursive: true });
             await entry.getData(Writable.toWeb(fs.createWriteStream(target)));
             if (entry.lastModDate) fs.utimesSync(target, entry.lastModDate, entry.lastModDate);
@@ -141,4 +159,4 @@ async function extractEncryptedZip(zipPath, password, outDir) {
     return count;
 }
 
-module.exports = { listFiles, createEncryptedZip, splitFile, joinParts, extractEncryptedZip };
+module.exports = { listFiles, createEncryptedZip, splitFile, joinParts, extractEncryptedZip, hashFile };

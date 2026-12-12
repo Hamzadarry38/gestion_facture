@@ -137,8 +137,12 @@
             <div style="flex:1;">
                 <div style="color:#e0e0e0;">📅 <b>${fmtDate(b.createdAt)}</b>${b.id === latestId ? `<span class="bk-badge">${bi1('La plus récente', 'الأحدث')}</span>` : ''}</div>
                 ${safety}
-                ${grey(`${esc(b.invoices ?? '?')} factures · ${esc(b.files)} fichiers · ${fmtSize(b.size)}${b.parts > 1 ? ` · ${esc(b.parts)} parties` : ''}`)}
-                ${disabled ? `<div style="color:#ff9800;font-size:0.82rem;">${bi('Parties de plus de 20 Mo : utilisez « Depuis un fichier »', 'أجزاء أكبر من 20 ميغا: استعمل «من ملف»')}</div>` : ''}
+                ${b.kind === 'incremental'
+                    ? grey(bi(`🧩 Incrémentale : base complète + ${esc(b.newFiles ?? 0)} fichier(s) nouveau(x) — les autres fichiers viennent des sauvegardes précédentes (automatique)`,
+                        `🧩 تزايدية: قاعدة البيانات كاملة + ${esc(b.newFiles ?? 0)} ملف جديد — باقي الملفات تُحمّل تلقائياً من النسخ السابقة`))
+                    : grey(bi('🗂 Complète : base + tous les fichiers', '🗂 كاملة: قاعدة البيانات + كل الملفات'))}
+                ${grey(`${esc(b.invoices ?? '?')} factures · ${esc(b.files)} fichiers · ${bi1('à télécharger', 'للتحميل')} ${fmtSize(b.size)}${b.parts > 1 ? ` · ${esc(b.parts)} parties` : ''}`)}
+                ${disabled ? `<div style="color:#ff9800;font-size:0.82rem;">${bi('Une partie manque sur Telegram ou dépasse 20 Mo : choisissez une autre sauvegarde', 'جزء غير موجود في تيليجرام أو أكبر من 20 ميغا: اختر نسخة أخرى')}</div>` : ''}
             </div>
         </label>`;
     }

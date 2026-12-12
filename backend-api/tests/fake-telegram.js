@@ -39,6 +39,10 @@ function createFakeTelegramChat() {
             chat.messages.delete(id);
             return true;
         },
+        fileInfo: async (fileId) => {
+            if (!chat.files.has(fileId)) throw new Error('Telegram getFile: Bad Request: wrong file_id or the file is temporarily unavailable');
+            return { file_id: fileId, file_size: chat.files.get(fileId).length, file_path: 'documents/' + fileId };
+        },
         downloadById: async (fileId) => {
             chat.downloads++;
             chat.downloaded.push(fileId);

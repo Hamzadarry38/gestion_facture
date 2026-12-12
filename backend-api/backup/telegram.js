@@ -90,6 +90,16 @@ function createTelegramClient({ token, chatId, apiBase = API, fetchImpl = global
         async deleteMessage(messageId) {
             return call('deleteMessage', () => form({ message_id: messageId }));
         },
+        /** Checks that a file can still be downloaded, without downloading it: { file_id, file_size, file_path }. */
+        async fileInfo(fileId) {
+            const file = await call('getFile', () => {
+                const f = new FormData();
+                f.append('file_id', String(fileId));
+                return f;
+            });
+            if (!file || !file.file_path) throw new Error('Telegram getFile: file not available');
+            return file;
+        },
         /** Returns the file's bytes (Buffer). */
         async downloadById(fileId) {
             const file = await call('getFile', () => {

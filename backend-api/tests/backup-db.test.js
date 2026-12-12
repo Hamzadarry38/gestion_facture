@@ -191,7 +191,7 @@ test('backup/restore on PostgreSQL', { skip }, async (t) => {
             assert.strictEqual(sent.length, result.parts);
             assert.ok(sent.every((s) => s.size <= 1000000), 'every part under the limit');
             assert.match(sent[0].caption, /Sauvegarde Gestion Factures \(manuelle\)/);
-            assert.match(sent[0].caption, /2 fichiers \(dont 1 PDF\)/);
+            assert.match(sent[0].caption, /2 fichiers au total \(dont 1 PDF\)/);
             assert.match(sent[1].caption, /Partie 2\//);
             assert.ok(!fs.existsSync(path.join(root, 'backups', 'work')) || fs.readdirSync(path.join(root, 'backups', 'work')).length === 0, 'work folder cleaned');
 
@@ -370,6 +370,143 @@ test('import directly from Telegram: a brand-new server finds the latest backup 
         assert.deepStrictEqual(after.backups.map((b) => b.trigger), ['before-import', 'manual', 'auto']);
         assert.strictEqual(chat.documents(/^gestion-factures-index\.json$/).length, 1);
         assert.ok(chat.texts.some((m) => /Import terminé/.test(m)));
+    } finally {
+        if (pool) await pool.end().catch(() => {});
+        await admin.query(`DROP DATABASE IF EXISTS "${db}"`).catch(() => {});
+        await admin.end();
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
+test('incremental backups: only new / changed files are sent; an empty server is restored from Telegram alone', { skip }, async () => {
+    const { createFakeTelegramChat } = require('./fake-telegram');
+    const admin = new Pool({ connectionString: ADMIN_URL });
+    const db = `bk_inc_${suffix}`;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gf-backup-inc-'));
+    let pool;
+    try {
+        await admin.query(`CREATE DATABASE "${db}" ENCODING 'UTF8' TEMPLATE template0 LC_COLLATE 'C' LC_CTYPE 'C'`);
+        pool = new Pool({ connectionString: dbUrl(db) });
+        await pool.query(`CREATE TABLE invoices (id SERIAL PRIMARY KEY, numero TEXT, total NUMERIC(12,2)); INSERT INTO invoices (numero, total) VALUES ('F1', 100), ('F2', 250.5)`);
+        const server = path.join(tmp, 'server');
+        const up = (...p) => path.join(server, 'uploads', ...p);
+        fs.mkdirSync(up('saaiss', '2026'), { recursive: true });
+        fs.mkdirSync(path.join(server, 'attachments', 'MULTI'), { recursive: true });
+        const big = crypto.randomBytes(1500000); // the first (complete) backup needs several parts
+        fs.writeFileSync(up('saaiss', '2026', 'Big.pdf'), big);
+        fs.writeFileSync(up('saaiss', '2026', 'Old.pdf'), 'old version');
+        fs.writeFileSync(up('saaiss', '2026', 'Gone.pdf'), 'deleted later');
+        fs.writeFileSync(path.join(server, 'attachments', 'MULTI', 'bon.jpg'), crypto.randomBytes(5000));
+        const { chat, factory } = createFakeTelegramChat();
+        const env = { BACKUP_PASSWORD: 'Incremental-1', TELEGRAM_BOT_TOKEN: '12345:abc', TELEGRAM_CHAT_ID: 'c', BACKUP_PART_MB: '1', BACKUP_KEEP_LOCAL: '3' };
+        const make = (root, extra = {}) => createBackupService({ pool, rootDir: root, env: { ...env, ...extra }, telegramFactory: factory, log: () => {} });
+        const zips = () => chat.documents(/\.zip/).length;
+        const catalogOf = (root) => JSON.parse(fs.readFileSync(path.join(root, 'backups', 'catalog.json'), 'utf8'));
+
+        // 1. First backup: complete, every file
+        const a = make(server);
+        const first = await a.runBackup('auto');
+        assert.strictEqual(first.kind, 'full');
+        assert.strictEqual(first.newFiles, 4);
+        assert.ok(first.parts >= 2, 'several parts');
+        assert.ok(first.check && first.check.missing === 0, 'first check: everything on Telegram');
+
+        // 2. Nothing changed: incremental, the database only (one small part, no file)
+        let before = zips();
+        const second = await a.runBackup('auto');
+        assert.strictEqual(second.kind, 'incremental');
+        assert.strictEqual(second.newFiles, 0);
+        assert.strictEqual(second.files, 4, 'the catalog still lists every file');
+        assert.strictEqual(second.parts, 1);
+        assert.strictEqual(zips() - before, 1);
+        assert.ok(second.size < 200000, 'small');
+        assert.ok(!second.check, 'no check again before 7 days');
+
+        // 3. One new PDF, one changed, one deleted, the database changed
+        fs.writeFileSync(up('saaiss', '2026', 'New.pdf'), 'brand new');
+        fs.writeFileSync(up('saaiss', '2026', 'Old.pdf'), 'NEW version of the same file');
+        fs.rmSync(up('saaiss', '2026', 'Gone.pdf'));
+        await pool.query(`INSERT INTO invoices (numero, total) VALUES ('F3', 999.99)`);
+        const third = await a.runBackup('manual');
+        assert.strictEqual(third.kind, 'incremental');
+        assert.strictEqual(third.newFiles, 2, 'only New.pdf and the changed Old.pdf');
+        assert.strictEqual(third.files, 4);
+        const cat = catalogOf(server);
+        assert.strictEqual(cat.files['files/uploads/saaiss/2026/Big.pdf'].in, first.backupId, 'Big.pdf stays in the first backup');
+        assert.strictEqual(cat.files['files/uploads/saaiss/2026/Old.pdf'].in, third.backupId);
+        assert.ok(!cat.files['files/uploads/saaiss/2026/Gone.pdf']);
+        const original = await snapshot(pool);
+
+        // Telegram list: newest first, size = everything to download (this backup + the first one)
+        const list = await a.listTelegramBackups();
+        assert.deepStrictEqual(list.backups.map((b) => b.kind), ['incremental', 'incremental', 'full']);
+        assert.strictEqual(list.backups[0].newFiles, 2);
+        assert.strictEqual(list.backups[0].parts, first.parts + third.parts);
+        assert.ok(list.backups.every((b) => b.downloadable));
+
+        // 4. Server lost: an EMPTY server (same .env) restores everything from Telegram only
+        await pool.query(`DELETE FROM invoices`);
+        const fresh = path.join(tmp, 'fresh');
+        fs.mkdirSync(fresh);
+        const b = make(fresh);
+        const started = await b.startTelegramImport('Incremental-1');
+        assert.strictEqual(started.backup.id, third.backupId);
+        const result = await started.done;
+        assert.strictEqual(result.ok, true);
+        assert.strictEqual(result.previousBackupsUsed, 1, 'the first backup gave the unchanged files');
+        assert.deepStrictEqual((await snapshot(pool)).data, original.data, 'database = newest backup');
+        const restored = (...p) => path.join(fresh, 'uploads', ...p);
+        assert.ok(fs.readFileSync(restored('saaiss', '2026', 'Big.pdf')).equals(big));
+        assert.strictEqual(fs.readFileSync(restored('saaiss', '2026', 'Old.pdf'), 'utf8'), 'NEW version of the same file', 'newest version');
+        assert.strictEqual(fs.readFileSync(restored('saaiss', '2026', 'New.pdf'), 'utf8'), 'brand new');
+        assert.ok(!fs.existsSync(restored('saaiss', '2026', 'Gone.pdf')), 'a deleted file does not come back');
+        assert.ok(fs.existsSync(path.join(fresh, 'attachments', 'MULTI', 'bon.jpg')));
+        assert.ok(chat.texts.some((m) => /Import terminé/.test(m) && /précédente/.test(m)));
+
+        // The restored server goes on incrementally: nothing to send again
+        const afterRestore = await b.runBackup('auto');
+        assert.strictEqual(afterRestore.kind, 'incremental');
+        assert.strictEqual(afterRestore.newFiles, 0);
+
+        // 5. 12 more daily backups: the first (complete) one is no longer listed but stays in the list's archives
+        for (let i = 0; i < 12; i++) await a.runBackup('auto');
+        const index = JSON.parse(fs.readFileSync(path.join(server, 'backups', 'telegram-index.json'), 'utf8'));
+        assert.strictEqual(index.backups.length, 10);
+        assert.ok(!index.backups.some((x) => x.id === first.backupId));
+        assert.ok(index.archives[first.backupId], 'still needed, still known');
+        assert.ok((await make(path.join(tmp, 'x')).listTelegramBackups()).backups.every((x) => x.downloadable));
+
+        // 6. A part of the first backup disappears from Telegram: an import stops before touching anything
+        const lostId = index.archives[first.backupId].parts[0].fileId;
+        const lostBytes = chat.files.get(lostId);
+        chat.files.delete(lostId);
+        const other = path.join(tmp, 'other');
+        fs.mkdirSync(other);
+        const c = make(other);
+        const broken = await c.startTelegramImport('Incremental-1');
+        await assert.rejects(broken.done, /file_id/);
+        assert.strictEqual(c.getStatus().lastRun, null, 'no safety backup: nothing was changed');
+
+        // 7. The weekly check finds it, warns in the chat, and the next backup is complete again
+        const catalogPath = path.join(server, 'backups', 'catalog.json');
+        fs.writeFileSync(catalogPath, JSON.stringify({ ...catalogOf(server), lastCheckAt: '2020-01-01T00:00:00.000Z' }));
+        const checked = await a.runBackup('auto');
+        assert.ok(checked.check.missing >= 1);
+        assert.ok(chat.texts.some((m) => /Vérification des sauvegardes/.test(m)));
+        const repaired = await a.runBackup('auto');
+        assert.strictEqual(repaired.kind, 'full');
+        assert.strictEqual(repaired.newFiles, 4);
+        chat.files.set(lostId, lostBytes);
+
+        // 8. Complete backup again after BACKUP_FULL_EVERY_DAYS, or when asked
+        fs.writeFileSync(catalogPath, JSON.stringify({ ...catalogOf(server), lastFullAt: new Date(Date.now() - 91 * 86400000).toISOString() }));
+        assert.strictEqual((await a.runBackup('auto')).kind, 'full');
+        assert.strictEqual((await a.runBackup('auto')).kind, 'incremental');
+        assert.strictEqual((await a.runBackup('manual', { full: true })).kind, 'full');
+
+        // 9. Another bot or chat: the next backup is complete (its archives are not reachable from the new chat)
+        const moved = make(server, { TELEGRAM_CHAT_ID: 'another-chat' });
+        assert.strictEqual((await moved.runBackup('auto')).kind, 'full');
     } finally {
         if (pool) await pool.end().catch(() => {});
         await admin.query(`DROP DATABASE IF EXISTS "${db}"`).catch(() => {});

@@ -4,7 +4,9 @@
 //   - the files are extracted into a NEW folder (default: ../restore_<date>/ next to backend-api)
 //
 // Usage (in the backend-api folder):
-//   node backup/restore.js <facture_backup_....zip | facture_backup_....zip.001> [options]
+//   node backup/restore.js <facture_backup_....zip | facture_backup_....zip.001> [more archives...] [options]
+// Incremental backups: give the last COMPLETE backup first, then every later one, the newest LAST
+// (or simply use 'Importer depuis Telegram' in the app, which fetches everything itself).
 // Options:
 //   --database NAME   name of the new database to create
 //   --out DIR         folder to extract the archive into
@@ -15,7 +17,7 @@ const path = require('path');
 const { Pool } = require('pg');
 const { loadEnvFile } = require('./env');
 const { poolConfig } = require('./db-config');
-const { joinParts, extractEncryptedZip } = require('./archive');
+const { joinParts, extractEncryptedZip, hashFile } = require('./archive');
 const { restoreDatabase } = require('./db-dump');
 
 function parseArgs(argv) {
@@ -45,9 +47,9 @@ function findParts(archive) {
 async function main() {
     loadEnvFile(path.join(__dirname, '..', '.env'));
     const args = parseArgs(process.argv.slice(2));
-    const archive = args._[0];
+    const archive = args._[args._.length - 1]; // the newest one
     if (!archive) {
-        console.log('Usage: node backup/restore.js <facture_backup_....zip(.001)> [--database NAME] [--out DIR] [--password PW] [--files-only]');
+        console.log('Usage: node backup/restore.js <oldest.zip(.001)> ... <newest.zip(.001)> [--database NAME] [--out DIR] [--password PW] [--files-only]');
         process.exit(1);
     }
     const password = args.password || process.env.BACKUP_PASSWORD;
@@ -58,16 +60,37 @@ async function main() {
     if (fs.existsSync(outDir) && fs.readdirSync(outDir).length) throw new Error(`folder not empty: ${outDir}`);
     fs.mkdirSync(outDir, { recursive: true });
 
-    const parts = findParts(path.resolve(archive));
-    let zipPath = parts[0];
-    if (parts.length > 1) {
-        console.log(`🔗 Joining ${parts.length} parts...`);
-        zipPath = joinParts(parts, path.join(outDir, '_archive.zip'));
+    // Oldest first: a newer archive replaces the files (and the database) of an older one
+    for (const one of args._) {
+        const parts = findParts(path.resolve(one));
+        let zipPath = parts[0];
+        if (parts.length > 1) {
+            console.log(`🔗 ${path.basename(one)}: joining ${parts.length} parts...`);
+            zipPath = joinParts(parts, path.join(outDir, '_archive.zip'));
+        }
+        console.log(`📦 ${path.basename(one)}: extracting (checking the password)...`);
+        const count = await extractEncryptedZip(zipPath, password, outDir);
+        if (zipPath !== parts[0]) fs.unlinkSync(zipPath);
+        console.log(`✅ ${count} files extracted into ${outDir}`);
     }
-    console.log('📦 Extracting (checking the password)...');
-    const count = await extractEncryptedZip(zipPath, password, outDir);
-    if (zipPath !== parts[0]) fs.unlinkSync(zipPath);
-    console.log(`✅ ${count} files extracted into ${outDir}`);
+
+    // catalog.json (newest archive) lists every file: are they all there, with the right content?
+    const catalogPath = path.join(outDir, 'catalog.json');
+    if (fs.existsSync(catalogPath)) {
+        const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+        const missing = new Map();
+        for (const [name, f] of Object.entries(catalog.files || {})) {
+            const file = path.join(outDir, name);
+            if (!fs.existsSync(file) || (await hashFile(file)) !== f.sha256) missing.set(f.in, (missing.get(f.in) || 0) + 1);
+        }
+        if (missing.size) {
+            console.log('⚠️  Some files are missing or older: extract these backups too (oldest first, newest last):');
+            for (const [id, n] of missing) console.log(`   - backup ${id}: ${n} file(s)`);
+            if (!args.filesOnly) throw new Error('files missing: the database was NOT restored. Add the backups listed above.');
+        } else {
+            console.log(`✅ All ${Object.keys(catalog.files || {}).length} files checked (SHA-256)`);
+        }
+    }
 
     if (!args.filesOnly) {
         const dbName = args.database || `facture_db_restore_${stamp.slice(0, 10).replace(/-/g, '')}`;
